@@ -9,6 +9,7 @@ import {
   BookOpen,
   Mail,
   Phone,
+  Search,
 } from "lucide-react"
 import { cn } from "@/lib/utils.util"
 import {
@@ -94,6 +95,7 @@ export function BatchAttendancePanel({ batchId, timetableId }: { batchId?: strin
     pie: false,
     students: false,
   })
+  const [studentQuery, setStudentQuery] = useState("")
 
   /* Both reports are month-wide aggregates over every student mark, so they are
      requested only once their section is actually opened. */
@@ -143,6 +145,16 @@ export function BatchAttendancePanel({ batchId, timetableId }: { batchId?: strin
   const dateRangeLabel = `${fmtShort(startOfMonth)} – ${fmtShort(endOfMonth)}`
 
   const showReports = !loading && !error && sessions.length > 0
+
+  /* Client-side filter: the month's rate list is already in memory, so typing
+     narrows it without another round trip. */
+  const rateTerm = studentQuery.trim().toLowerCase()
+  const filteredRates = (studentRates.data ?? []).filter(
+    (student) =>
+      !rateTerm ||
+      student.fullName.toLowerCase().includes(rateTerm) ||
+      (student.email ?? "").toLowerCase().includes(rateTerm)
+  )
 
   return (
     <div className="bg-surface-container-lowest rounded-xl border border-primary/10 overflow-hidden shadow-[0_4px_6px_-1px_rgba(15,23,42,0.05)]">
@@ -256,12 +268,29 @@ export function BatchAttendancePanel({ batchId, timetableId }: { batchId?: strin
             </button>
             {reportOpen.students && (
               <div className="p-6 pt-4">
+                <div className="relative mb-4 sm:max-w-xs">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-on-surface-variant/70" />
+                  <input
+                    type="search"
+                    value={studentQuery}
+                    onChange={(event) => setStudentQuery(event.target.value)}
+                    aria-label="Search students by name or email"
+                    placeholder="Search student…"
+                    className="h-9 w-full rounded-lg border border-outline-variant/40 bg-surface-container-lowest pl-8 pr-3 text-[13px] leading-[18px] text-on-surface outline-none transition-colors placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-3 focus:ring-primary/15"
+                  />
+                </div>
                 <ReportBody
                   loading={studentRates.loading}
                   error={studentRates.error}
                   empty={(studentRates.data?.length ?? 0) === 0}
                 >
-                  <StudentAttendanceRateChart students={studentRates.data ?? []} />
+                  {filteredRates.length === 0 ? (
+                    <p className="text-[12px] leading-[16px] text-on-surface-variant">
+                      No students match “{studentQuery.trim()}”.
+                    </p>
+                  ) : (
+                    <StudentAttendanceRateChart students={filteredRates} />
+                  )}
                 </ReportBody>
               </div>
             )}

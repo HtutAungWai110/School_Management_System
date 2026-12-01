@@ -2,7 +2,12 @@ import { createClient } from "@/lib/supabase/server.client";
 import { HttpError } from "@/lib/errors/http.error";
 import { first } from "@/lib/supabase.util";
 import { NotificationsService } from "@/services/notifications/services";
-import type { CreditStatus, ModuleScoreStudent } from "@/types/score-board.type";
+import type {
+  BatchScoreModule,
+  BatchScoresResponse,
+  CreditStatus,
+  ModuleScoreStudent,
+} from "@/types/score-board.type";
 
 function toScore(value: number | string | null | undefined): number | null {
   if (value === null || value === undefined) return null;
@@ -114,6 +119,132 @@ export class ScoresService {
     });
 
     return { module: moduleRef, students };
+  }
+
+  /**
+   * The batch score board: every student assigned to the batch, each with
+   * every module they are enrolled in at one of the batch's levels.
+   *
+   * A module without a stored score is kept and returned with `score: null`
+   * rather than dropped, so the admin sees what is still outstanding. The
+   * level filter mirrors the batch's own roster coverage, which is what stops
+   * a student's enrolments from other batches leaking onto this board.
+   */
+  static async getBatchScores(batchId: string): Promise<BatchScoresResponse> {
+    const supabase = await createClient();
+
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    if (userError) throw new Error(userError.message);
+    if (!userData.user) throw new HttpError(401, "Authentication required.");
+
+    const [assignmentResult, levelResult] = await Promise.all([
+      supabase.from("batch_assignments").select("student_id").eq("batch_id", batchId),
+      supabase.from("batch_level").select("level_id").eq("batch_id", batchId),
+    ]);
+
+    if (assignmentResult.error) throw new Error(assignmentResult.error.message);
+    if (levelResult.error) throw new Error(levelResult.error.message);
+
+    const studentIds = [
+      ...new Set(
+        (assignmentResult.data ?? [])
+          .map((row) => row.student_id)
+          .filter((id): id is string => Boolean(id))
+      ),
+    ];
+
+    if (studentIds.length === 0) return { students: [] };
+
+    const levelIds = [
+      ...new Set(
+        (levelResult.data ?? [])
+          .map((row) => row.level_id)
+          .filter((id): id is string => Boolean(id))
+      ),
+    ];
+
+    const { data: profiles, error: profileError } = await supabase
+      .from("profiles")
+      .select("id, full_name, email")
+      .in("id", studentIds)
+      .order("full_name");
+
+    if (profileError) throw new Error(profileError.message);
+
+    type EnrolmentRow = {
+      student_id: string;
+      modules:
+        | { id: string; code: string; title: string }
+        | Array<{ id: string; code: string; title: string }>
+        | null;
+    };
+
+    let enrolmentRows: EnrolmentRow[] = [];
+
+    if (levelIds.length > 0) {
+      const { data, error } = await supabase
+        .from("student_enrollments")
+        .select("student_id, modules(id, code, title)")
+        .in("student_id", studentIds)
+        .in("level_id", levelIds);
+
+      if (error) throw new Error(error.message);
+      enrolmentRows = (data ?? []) as EnrolmentRow[];
+    }
+
+    const { data: scoreRows, error: scoreError } = await supabase
+      .from("score_board")
+      .select("student_id, module_id, score, credit")
+      .in("student_id", studentIds);
+
+    if (scoreError) throw new Error(scoreError.message);
+
+    type ScoreRow = {
+      student_id: string;
+      module_id: string;
+      score: number | string;
+      credit: CreditStatus;
+    };
+
+    const scores = new Map<string, ScoreRow>(
+      ((scoreRows ?? []) as ScoreRow[]).map((row) => [
+        `${row.student_id}:${row.module_id}`,
+        row,
+      ])
+    );
+
+    /* A student can reach the same module through two levels of the batch, so
+       modules are deduplicated by id before they are grouped. */
+    const modulesByStudent = new Map<string, Map<string, BatchScoreModule>>();
+
+    for (const row of enrolmentRows) {
+      const moduleRef = first(row.modules);
+      if (!moduleRef?.id) continue;
+
+      const score = scores.get(`${row.student_id}:${moduleRef.id}`);
+      const modules = modulesByStudent.get(row.student_id) ?? new Map();
+
+      modules.set(moduleRef.id, {
+        id: moduleRef.id,
+        code: moduleRef.code,
+        title: moduleRef.title,
+        score: toScore(score?.score),
+        credit: score?.credit ?? null,
+      });
+
+      modulesByStudent.set(row.student_id, modules);
+    }
+
+    return {
+      students: (profiles ?? []).map((profile) => ({
+        id: profile.id,
+        full_name: profile.full_name,
+        email: profile.email,
+        modules: [...(modulesByStudent.get(profile.id)?.values() ?? [])].sort((a, b) =>
+          a.code.localeCompare(b.code)
+        ),
+      })),
+    };
   }
 
   /**

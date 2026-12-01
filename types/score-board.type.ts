@@ -30,3 +30,26 @@ export type ModuleScoresResponse = {
   };
   students: ModuleScoreStudent[];
 };
+
+/** One enrolled module inside a batch's score board. Every module the student
+ *  is enrolled in at the batch's levels appears, scored or not: `score` and
+ *  `credit` stay null until a teacher publishes a number. */
+export type BatchScoreModule = {
+  id: string;
+  code: string;
+  title: string;
+  score: number | null;
+  credit: CreditStatus | null;
+};
+
+/** A batch student and every module they are enrolled in. */
+export type BatchScoreStudent = {
+  id: string;
+  full_name: string;
+  email: string;
+  modules: BatchScoreModule[];
+};
+
+export type BatchScoresResponse = {
+  students: BatchScoreStudent[];
+};

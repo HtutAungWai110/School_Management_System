@@ -4,27 +4,9 @@ import { useState } from "react"
 import { Check, Loader2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { CREDIT_STATUS } from "@/lib/score.util"
 import { cn } from "@/lib/utils.util"
 import type { CreditStatus, ModuleScoreStudent } from "@/types/score-board.type"
-
-const CREDIT: Record<CreditStatus, { label: string; pill: string }> = {
-  distinction: {
-    label: "Distinction",
-    pill: "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
-  },
-  merit: {
-    label: "Merit",
-    pill: "bg-blue-50 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300",
-  },
-  pass: {
-    label: "Pass",
-    pill: "bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
-  },
-  failed: {
-    label: "Failed",
-    pill: "bg-rose-50 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300",
-  },
-}
 
 function initialValue(score: number | null) {
   return score === null ? "" : String(score)
@@ -128,7 +110,7 @@ export default function ModuleScoresPanel({
           </thead>
           <tbody>
             {rows.map((student) => {
-              const credit = student.credit ? CREDIT[student.credit] : null
+              const credit = student.credit ? CREDIT_STATUS[student.credit] : null
 
               return (
                 <tr key={student.id} className="border-b border-primary/10 last:border-b-0">

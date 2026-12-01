@@ -3,10 +3,10 @@
 import { useEffect } from "react"
 
 import { LEVEL_LABELS } from "@/components/levels/level-utils"
+import { CREDIT_STATUS } from "@/lib/score.util"
 import { cn } from "@/lib/utils.util"
 import { type EnrollmentLevelGroup } from "@/lib/enrollment.util"
 import type { EnrollmentStatus } from "@/types/enrollment.type"
-import type { CreditStatus } from "@/types/score-board.type"
 
 const HIGHLIGHT_ID = "highlighted-enrollment"
 
@@ -28,26 +28,6 @@ const STATUS: Record<EnrollmentStatus, { label: string; pill: string }> = {
 }
 
 const UNKNOWN_STATUS = "bg-surface-container-high text-on-surface-variant"
-
-/** Ordinary UI bands rather than the enum's lowercase form. */
-const CREDIT: Record<CreditStatus, { label: string; pill: string }> = {
-  distinction: {
-    label: "Distinction",
-    pill: "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
-  },
-  merit: {
-    label: "Merit",
-    pill: "bg-blue-50 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300",
-  },
-  pass: {
-    label: "Pass",
-    pill: "bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
-  },
-  failed: {
-    label: "Failed",
-    pill: "bg-rose-50 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300",
-  },
-}
 
 function formatDate(value: string) {
   const date = new Date(value)
@@ -120,7 +100,7 @@ export default function StudentEnrollmentGroups({
                 label: enrollment.status,
                 pill: UNKNOWN_STATUS,
               }
-              const credit = enrollment.credit ? CREDIT[enrollment.credit] : null
+              const credit = enrollment.credit ? CREDIT_STATUS[enrollment.credit] : null
               const isHighlighted =
                 Boolean(highlightedModuleId) && enrollment.module?.id === highlightedModuleId
 

@@ -9,6 +9,7 @@ import { BatchAttendancePanel } from "@/components/attendances/attendance-panel.
 import { BatchStatusBadge } from "@/components/batches/batch-status-badge.component"
 import { BatchStudentsPanel } from "@/components/batches/batch-students-panel.component"
 import BatchModuleCoverage from "@/components/batches/batch-module-coverage.component"
+import BatchScoreBoard from "@/components/batches/batch-score-board.component"
 import { BatchTimetable } from "@/components/batches/batch-timetable.component"
 import { AssignmentsPanel } from "@/components/assignments/assignments-panel.component"
 
@@ -100,6 +101,10 @@ export default async function BatchDetailPage({ params }: { params: Promise<{ id
 
                 <div className="lg:col-span-3">
                   <AssignmentsPanel batchId={id} />
+                </div>
+
+                <div className="lg:col-span-3">
+                  <BatchScoreBoard batchId={id} />
                 </div>
 
                 <div className="lg:col-span-3">
