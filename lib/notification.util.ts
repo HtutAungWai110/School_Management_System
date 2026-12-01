@@ -1,4 +1,5 @@
 import type { NotificationData } from "@/types/notification.type";
+import type { CreditStatus } from "@/types/score-board.type";
 import { DAY_OF_WEEK_LABELS } from "@/types/timetable.type";
 
 /** Only what a profile edit can actually change. `id` is excluded. */
@@ -277,6 +278,40 @@ export function buildAssignmentSubmittedMessage(
   return `${subject} turned in ${what}${where}`;
 }
 
+/** "Your submission for NCC2004 was marked as received" — second person,
+ *  because this one goes to the student who turned the work in. */
+export function buildSubmissionReceivedMessage(
+  moduleCode?: string | null,
+  batchName?: string | null
+): string {
+  const code = moduleCode?.trim();
+  const batch = batchName?.trim();
+
+  const what = code ? `Your submission for ${code}` : "Your submission";
+  const where = batch ? ` (${batch})` : "";
+
+  return `${what}${where} was marked as received`;
+}
+
+/** "Your submission for NCC2004 was accepted" / "was turned down" — the two
+ *  review outcomes. The student already knows which piece of work it is from
+ *  the link, so the sentence stays short. */
+export function buildSubmissionStatusMessage(
+  moduleCode: string | null | undefined,
+  status: "accepted" | "turneddown"
+): string {
+  const code = moduleCode?.trim();
+  const what = code ? `Your submission for ${code}` : "Your submission";
+
+  return status === "accepted" ? `${what} was accepted` : `${what} was turned down`;
+}
+
+/** The student's assignment page is a route of its own, so the id is a path
+ *  segment and the reader lands on the exact piece of work. */
+export function studentAssignmentNotificationLink(assignmentId: string): string {
+  return `/student/dashboard/assignments/${encodeURIComponent(assignmentId)}`;
+}
+
 /** Both ids are carried so the reader lands on the exact submission rather than
  *  the whole list: `id` is the assignment, `submissionId` the student's row
  *  inside it. */
@@ -379,4 +414,37 @@ export function eventRegistrationNotificationLink(
   return `/admin/announcements/registrations?announcement_id=${encodeURIComponent(
     eventId
   )}&registration_id=${encodeURIComponent(registrationId)}`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Module scores                                                        */
+/* ------------------------------------------------------------------ */
+
+/** 85 stays "85", 85.5 stays "85.5", 85.50 reads "85.5" — trailing zeros on a
+ *  score are noise. */
+function formatScore(score: number): string {
+  if (!Number.isFinite(score)) return "—";
+  return Number.isInteger(score) ? String(score) : String(Number(score.toFixed(2)));
+}
+
+/** "Your score for NCC2004 is 85 (Distinction)" — second person, because this
+ *  goes to the student who earned it. The band is words rather than the enum's
+ *  lowercase form. */
+export function buildScorePostedMessage(
+  moduleCode: string | null | undefined,
+  score: number,
+  credit: CreditStatus | null | undefined
+): string {
+  const code = moduleCode?.trim();
+  const what = code ? `Your score for ${code}` : "Your score";
+  const band = credit ? ` (${credit.charAt(0).toUpperCase()}${credit.slice(1)})` : "";
+
+  return `${what} is ${formatScore(score)}${band}`;
+}
+
+/** The score lives in a highlighted row on the enrolments page rather than a
+ *  page of its own, so the module id travels as a query parameter. The page
+ *  scrolls to and highlights that module; it never filters the list. */
+export function scoreNotificationLink(moduleId: string): string {
+  return `/student/dashboard/enrollments?moduleId=${encodeURIComponent(moduleId)}`;
 }

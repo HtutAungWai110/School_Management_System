@@ -1,4 +1,5 @@
 import type { EnrollmentStatus } from "@/types/enrollment.type";
+import type { CreditStatus } from "@/types/score-board.type";
 
 export type EnrollmentModuleRef = {
   id: string;
@@ -20,4 +21,9 @@ export type StudentEnrollmentRow = {
   status: EnrollmentStatus;
   modules: EnrollmentModuleRef | EnrollmentModuleRef[] | null;
   levels: EnrollmentLevelRef | EnrollmentLevelRef[] | null;
+  /** Attached by StudentsService.getEnrollments from the score board, not by
+   *  the embed above: there is no direct relation from an enrolment row to a
+   *  score, because scores are keyed by student + module. */
+  score: number | string | null;
+  credit: CreditStatus | null;
 };

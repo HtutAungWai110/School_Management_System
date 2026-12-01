@@ -50,6 +50,9 @@ export type AnnouncementComment = {
   parent_id: string | null;
   content: string;
   created_at: string;
+  /* How many replies hang off this comment. Only top-level rows carry a
+     non-zero count; replies are flattened to one level. */
+  reply_count: number;
   /* Resolved through get_profile_summaries: the profiles table only exposes
      the caller's own row to non-admins. */
   author: AnnouncementAuthor | null;
@@ -62,5 +65,9 @@ export type AnnouncementCommentPage = {
   limit: number;
   total: number;
   has_more: boolean;
+  /** Every comment on the announcement, replies included. Only the top-level
+   *  listing returns it, because that is the number shown on the post. */
+  comments_count?: number;
 };
+
 

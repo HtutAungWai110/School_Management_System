@@ -7,15 +7,21 @@ import {
   buildBatchAssignedMessage,
   buildEnrollmentRequestMessage,
   buildEventRegistrationMessage,
+  buildScorePostedMessage,
+  buildSubmissionReceivedMessage,
+  buildSubmissionStatusMessage,
   buildTeacherCheckInMessage,
   buildTimetableNotificationMessage,
   eventRegistrationNotificationLink,
+  scoreNotificationLink,
+  studentAssignmentNotificationLink,
   timetableNotificationLink,
   type CheckInSession,
   type TimetableAction,
   type TimetableSessionRef,
 } from "@/lib/notification.util";
 import type { CreateNotificationPayload, NotificationRow } from "@/types/notification.type";
+import type { CreditStatus } from "@/types/score-board.type";
 
 const TIMETABLE_TYPE: Record<TimetableAction, CreateNotificationPayload["type"]> = {
   scheduled: "timetable_scheduled",
@@ -523,6 +529,118 @@ export class NotificationsService {
       if (result.status === "rejected") {
         console.error("[notifications] create failed:", result.reason);
       }
+    }
+  }
+
+  /**
+   * Tells a student their work has been taken receipt of.
+   *
+   * Sent by the teacher or admin who marked it, so the inbox shows who acted
+   * rather than a system row. Never throws: the submission row is already
+   * updated by this point.
+   */
+  static async notifyStudentOfSubmissionReceived({
+    studentId,
+    assignmentId,
+    actorId,
+    moduleCode,
+    batchName,
+  }: {
+    studentId: string;
+    assignmentId: string;
+    actorId: string;
+    moduleCode?: string | null;
+    batchName?: string | null;
+  }) {
+    try {
+      await NotificationsService.create({
+        data: {
+          message: buildSubmissionReceivedMessage(moduleCode, batchName),
+          link: studentAssignmentNotificationLink(assignmentId),
+        },
+        senderIds: [actorId],
+        recipientId: studentId,
+        type: "assignment_received",
+      });
+    } catch (error) {
+      console.error("[notifications] submission received failed:", error);
+    }
+  }
+
+  /**
+   * Tells a student their submission was accepted or turned down.
+   *
+   * Both outcomes land on the student's assignment page, which already shows
+   * the current status and the file, so the link is the same one used by the
+   * "marked received" notification.
+   *
+   * Never throws: the status row is already committed by this point.
+   */
+  static async notifyStudentOfSubmissionStatus({
+    studentId,
+    assignmentId,
+    actorId,
+    status,
+    moduleCode,
+  }: {
+    studentId: string;
+    assignmentId: string;
+    actorId: string;
+    status: "accepted" | "turneddown";
+    moduleCode?: string | null;
+  }) {
+    try {
+      await NotificationsService.create({
+        data: {
+          message: buildSubmissionStatusMessage(moduleCode, status),
+          link: studentAssignmentNotificationLink(assignmentId),
+        },
+        senderIds: [actorId],
+        recipientId: studentId,
+        type: status === "accepted" ? "assignment_accepted" : "assignment_turned_down",
+      });
+    } catch (error) {
+      console.error("[notifications] submission status failed:", error);
+    }
+  }
+
+  /**
+   * Tells a student their module score has been published or changed.
+   *
+   * Sent by the scoring teacher, so the inbox shows who graded the work. The
+   * link carries `moduleId`: the enrolments page highlights that module rather
+   * than filtering everything else out.
+   *
+   * Never throws: the score row is already committed by this point, and a
+   * failed notification must not report the grading as failed.
+   */
+  static async notifyStudentOfScore({
+    studentId,
+    moduleId,
+    moduleCode,
+    score,
+    credit,
+    actorId,
+  }: {
+    studentId: string;
+    moduleId: string;
+    moduleCode?: string | null;
+    score: number;
+    credit: CreditStatus | null;
+    actorId: string;
+  }) {
+    try {
+      await NotificationsService.create({
+        data: {
+          message: buildScorePostedMessage(moduleCode, score, credit),
+          link: scoreNotificationLink(moduleId),
+        },
+        senderIds: [actorId],
+        recipientId: studentId,
+        type: "score_posted",
+      });
+    } catch (error) {
+      console.error("[notifications] score posted failed:", error);
     }
   }
 

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { BatchesService } from "@/services/batches/services";
 import { handleError } from "@/lib/errors/error.handler";
 import { HttpError } from "@/lib/errors/http.error";
-import { readPathUuid } from "@/lib/api.util";
+import { readPathUuid, readUuidParam } from "@/lib/api.util";
 import type { AnnouncementAttachments, AnnouncementImage, AnnouncementLink } from "@/types/announcement.type";
 
 const MAX_ANNOUNCEMENT_CONTENT = 5000;
@@ -329,8 +329,29 @@ export class BatchController {
       );
     }
 
+    const { value: parentId, error: parentError } = readUuidParam(request, "parent_id");
+    if (parentError) return parentError;
+
     try {
-      const { data, total } = await BatchesService.getAnnouncementComments(
+      if (parentId) {
+        const { data, total } = await BatchesService.getAnnouncementReplies(
+          path.batchId,
+          path.announcementId,
+          parentId,
+          page,
+          limit
+        );
+
+        return NextResponse.json({
+          data,
+          page,
+          limit,
+          total,
+          has_more: page * limit < total,
+        });
+      }
+
+      const { data, total, comments_count } = await BatchesService.getAnnouncementComments(
         path.batchId,
         path.announcementId,
         page,
@@ -343,6 +364,7 @@ export class BatchController {
         limit,
         total,
         has_more: page * limit < total,
+        comments_count,
       });
     } catch (error) {
       return handleError(error);
@@ -377,12 +399,28 @@ export class BatchController {
 
     const body = await request.json().catch(() => ({}));
 
+    let parentId: string | undefined;
+
+    if (body?.parent_id !== undefined && body?.parent_id !== null && body?.parent_id !== "") {
+      if (typeof body.parent_id !== "string") {
+        return NextResponse.json(
+          { error: "The parent comment id must be a valid uuid" },
+          { status: 400 }
+        );
+      }
+
+      const parent = readPathUuid(body.parent_id, "parent comment id");
+      if (parent.error) return parent.error;
+      parentId = parent.id;
+    }
+
     try {
       const content = readCommentContent(body?.content);
       const result = await BatchesService.createAnnouncementComment(
         path.batchId,
         path.announcementId,
-        content
+        content,
+        parentId
       );
 
       return NextResponse.json(result, { status: 201 });

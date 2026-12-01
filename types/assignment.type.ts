@@ -1,5 +1,8 @@
 import type { Assignment } from "@/types/batch.type";
 
+/** Mirrors `public.assignment_status` on `student_assignments`. */
+export type AssignmentStatus = "inreview" | "accepted" | "turneddown";
+
 /** Envelope returned by the paginated list endpoints. The batch and teacher
  *  assignment endpoints still return a bare `Assignment[]`, which is why
  *  consumers must tolerate both shapes — see `useAssignmentsData`.

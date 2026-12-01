@@ -4,7 +4,16 @@ import StudentEnrollmentGroups from "@/components/students/student-enrollment-gr
 import { groupEnrollmentsByLevel, normaliseEnrollments } from "@/lib/enrollment.util"
 import type { StudentEnrollmentRow } from "@/types/student-enrollment.type"
 
-export default async function StudentEnrollmentsPage() {
+export default async function StudentEnrollmentsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ moduleId?: string }>
+}) {
+  /* A score notification links here with `?moduleId=`. The list is never
+     filtered: the page highlights and scrolls to that module instead, so the
+     rest of the student's enrolments stay visible. */
+  const { moduleId } = await searchParams
+
   const response = await serverFetch(`http://localhost:3000/api/student/enrollments`, {
     // Cookie-scoped per student, so it must never be cached across users.
     cache: "no-store",
@@ -41,7 +50,7 @@ export default async function StudentEnrollmentsPage() {
         </p>
       </header>
 
-      <StudentEnrollmentGroups groups={groups} />
+      <StudentEnrollmentGroups groups={groups} highlightedModuleId={moduleId ?? null} />
     </div>
   )
 }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AssignmentsService } from "@/services/assignments/services";
 import { handleError } from "@/lib/errors/error.handler";
-import { readIdParam, readUuidParam } from "@/lib/api.util";
+import { readIdParam, readPathUuid, readUuidParam } from "@/lib/api.util";
 
 export class AssignmentController {
   static async list(request: NextRequest) {
@@ -77,6 +77,61 @@ export class AssignmentController {
 
     try {
       const data = await AssignmentsService.getSubmissionDownloadUrl(submissionId);
+      return NextResponse.json(data);
+    } catch (error) {
+      return handleError(error);
+    }
+  }
+
+  static async setSubmissionReceived(
+    request: NextRequest,
+    { params }: { params: Promise<{ submissionId: string }> }
+  ) {
+    const { submissionId } = await params;
+
+    /* The id arrives as a route segment, not a query param, so it gets the same
+       up-front uuid check rather than reaching Postgres and surfacing as a 500. */
+    const submission = readPathUuid(submissionId, "submission id");
+    if (submission.error) return submission.error;
+
+    const body = await request.json().catch(() => ({}));
+
+    if (typeof body?.received !== "boolean") {
+      return NextResponse.json(
+        { error: "The received field must be true or false" },
+        { status: 400 }
+      );
+    }
+
+    try {
+      const data = await AssignmentsService.setReceived(submission.id as string, body.received);
+      return NextResponse.json(data);
+    } catch (error) {
+      return handleError(error);
+    }
+  }
+
+  static async setSubmissionStatus(
+    request: NextRequest,
+    { params }: { params: Promise<{ submissionId: string }> }
+  ) {
+    const { submissionId } = await params;
+
+    const submission = readPathUuid(submissionId, "submission id");
+    if (submission.error) return submission.error;
+
+    const body = await request.json().catch(() => ({}));
+    const status = body?.status;
+
+    if (status !== "accepted" && status !== "turneddown") {
+      return NextResponse.json(
+        { error: "The status must be accepted or turneddown" },
+        { status: 400 }
+      );
+    }
+
+    try {
+      const data = await AssignmentsService.setStatus(submission.id as string, status);
       return NextResponse.json(data);
     } catch (error) {
       return handleError(error);

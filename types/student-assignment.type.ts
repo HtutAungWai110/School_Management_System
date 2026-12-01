@@ -1,3 +1,5 @@
+import type { AssignmentStatus } from "@/types/assignment.type";
+
 /** Row shape returned by GET /api/assignments (AssignmentsService.list). */
 export type StudentAssignment = {
   id: string;
@@ -20,5 +22,9 @@ export type StudentAssignmentSubmission = {
   turned_in_at: string;
   file_path: string;
   file_name: string;
+  /** Set by the teacher once they have taken receipt of the work. */
+  received: boolean;
+  /** `inreview` until the teacher accepts or turns the submission down. */
+  status: AssignmentStatus;
   profiles: { full_name: string; phone: string | null; email: string | null } | null;
 };

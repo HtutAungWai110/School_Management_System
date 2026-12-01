@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { CheckCircle2, Download, Loader2, Upload } from "lucide-react"
+import { CheckCircle2, CheckCheck, Download, Loader2, Upload } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog.component"
@@ -27,6 +27,24 @@ function formatTurnedIn(value: string) {
     hour: "2-digit",
     minute: "2-digit",
   })
+}
+
+const STATUS: Record<
+  StudentAssignmentSubmission["status"],
+  { label: string; pill: string }
+> = {
+  inreview: {
+    label: "In review",
+    pill: "bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
+  },
+  accepted: {
+    label: "Accepted",
+    pill: "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
+  },
+  turneddown: {
+    label: "Turned down",
+    pill: "bg-rose-50 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300",
+  },
 }
 
 export default function AssignmentSubmissionSection({
@@ -185,12 +203,25 @@ export default function AssignmentSubmissionSection({
   }
 
   if (submission) {
+    const statusMeta = STATUS[submission.status] ?? STATUS.inreview
+
     return (
       <div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <span className="flex items-center gap-1.5 text-[13px] font-medium leading-5 text-primary">
             <CheckCircle2 className="size-4" />
             Turned in
+          </span>
+          {submission.received && (
+            <span className="flex items-center gap-1.5 text-[13px] font-medium leading-5 text-tertiary">
+              <CheckCheck className="size-4" />
+              Received by your teacher
+            </span>
+          )}
+          <span
+            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold leading-4 ${statusMeta.pill}`}
+          >
+            {statusMeta.label}
           </span>
           <span className="font-mono text-[12px] leading-5 text-on-surface">
             {submission.file_name}

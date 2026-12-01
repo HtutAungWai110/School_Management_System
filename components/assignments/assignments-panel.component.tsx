@@ -46,6 +46,11 @@ export function AssignmentsPanel({
   const { assignments: rows, totalCount, totalPages, loading, error } = useAssignmentsData(url)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
 
+  /* Only the teacher's own assignments endpoint gets the review menu. The admin
+     list and the batch panel share this component but keep their existing
+     read-only rows. */
+  const canManageSubmissions = Boolean(endpoint?.startsWith("/api/teacher/assignments"))
+
   const assignments = useMemo(() => rows ?? [], [rows])
   /* Pagination is self-detecting: only the paginated endpoints report more
      than one page, so no endpoint-specific flag is needed. */
@@ -182,7 +187,13 @@ export function AssignmentsPanel({
                     </span>
                   </button>
 
-                  {isExpanded && <AssignmentStudentsTable students={submissions} />}
+                  {isExpanded && (
+                    <AssignmentStudentsTable
+                      students={submissions}
+                      moduleId={assignment.module_id}
+                      canManage={canManageSubmissions}
+                    />
+                  )}
                 </div>
               )
             })}

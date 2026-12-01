@@ -1,6 +1,7 @@
 import type { Level } from "@/types/module.type";
 import type { Profile } from "@/types/profile.type";
 import type { EnrollmentModule } from "@/types/enrollment.type";
+import type { AssignmentStatus } from "@/types/assignment.type";
 import type { TimetableStatus } from "@/types/timetable.type";
 
 export type BatchLevel = {
@@ -72,6 +73,10 @@ export type AssignmentStudent = {
   turned_in_at: string;
   file_path: string;
   file_name: string;
+  /** Set by the teacher once they have taken receipt of the work. */
+  received: boolean;
+  /** Review outcome chosen by the teacher. */
+  status: AssignmentStatus;
   profiles: AssignmentTeacher | null;
 };
 

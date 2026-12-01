@@ -10,11 +10,18 @@ export default async function StudentAssignmentsPage() {
      every row — a student's own workload is small and the urgency sort has to
      see all of it to order across pages — so it asks for a large ceiling rather
      than pretending to paginate. The API clamps `limit` to 50. */
-  const body = (await serverFetch(
+  const res = await serverFetch(
     `http://localhost:3000/api/assignments?page=1&limit=50`,
     // Cookie-scoped per student, so it must never be cached across users.
     { cache: "no-store" }
-  ).then((res) => res.json())) as PaginatedAssignments<StudentAssignment>
+  )
+
+  /* A failed request is not an empty workload. Reading `assignments` off an
+     error body would render "No assignments yet" and hide the real fault, so
+     the failure is surfaced instead. */
+  const body = res.ok
+    ? ((await res.json()) as PaginatedAssignments<StudentAssignment>)
+    : null
 
   const assignments = body?.assignments ?? []
 
@@ -30,7 +37,18 @@ export default async function StudentAssignmentsPage() {
         </p>
       </header>
 
-      <StudentAssignmentList assignments={sortByUrgency(assignments)} now={now} />
+      {body === null ? (
+        <div className="rounded-xl border border-outline-variant/20 bg-surface-container-lowest/70 px-6 py-14 text-center">
+          <p className="text-[14px] font-medium leading-5 text-on-surface">
+            We couldn&apos;t load your assignments
+          </p>
+          <p className="mt-1 text-[13px] leading-5 text-on-surface-variant">
+            Check your connection and reload the page.
+          </p>
+        </div>
+      ) : (
+        <StudentAssignmentList assignments={sortByUrgency(assignments)} now={now} />
+      )}
     </div>
   )
 }

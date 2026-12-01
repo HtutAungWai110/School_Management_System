@@ -1,4 +1,5 @@
 import type { EnrollmentStatus } from "@/types/enrollment.type";
+import type { CreditStatus } from "@/types/score-board.type";
 import type { EnrollmentLevelRef, EnrollmentModuleRef, StudentEnrollmentRow } from "@/types/student-enrollment.type";
 import { parseLevel } from "@/components/levels/level-utils";
 
@@ -8,6 +9,8 @@ export type StudentEnrollment = {
   status: EnrollmentStatus;
   module: EnrollmentModuleRef | null;
   level: EnrollmentLevelRef | null;
+  score: number | null;
+  credit: CreditStatus | null;
 };
 
 export type EnrollmentLevelGroup = {
@@ -30,13 +33,19 @@ function one<T>(value: T | T[] | null | undefined): T | null {
 }
 
 export function normaliseEnrollments(rows: StudentEnrollmentRow[]): StudentEnrollment[] {
-  return rows.map((row) => ({
-    id: row.id,
-    enrolledAt: row.enrolled_at,
-    status: row.status,
-    module: one(row.modules),
-    level: one(row.levels),
-  }));
+  return rows.map((row) => {
+    const score = row.score === null || row.score === undefined ? null : Number(row.score);
+
+    return {
+      id: row.id,
+      enrolledAt: row.enrolled_at,
+      status: row.status,
+      module: one(row.modules),
+      level: one(row.levels),
+      score: score !== null && Number.isFinite(score) ? score : null,
+      credit: row.credit ?? null,
+    };
+  });
 }
 
 export function groupEnrollmentsByLevel(enrollments: StudentEnrollment[]): EnrollmentLevelGroup[] {

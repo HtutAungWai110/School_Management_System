@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server.client";
 import { NotificationsService } from "@/services/notifications/services";
 import { first } from "@/lib/supabase.util";
 import { AttendanceService } from "@/services/attendances/services";
+import { HttpError } from "@/lib/errors/http.error";
 
 const PAGE_SIZE = 20;
 
@@ -144,6 +145,13 @@ export class StudentsService {
   static async getEnrollments() {
     const supabase = await createClient()
 
+    const { data: userData, error: userError } = await supabase.auth.getUser()
+
+    if (userError) throw new Error(userError.message)
+
+    const user = userData.user
+    if (!user) throw new HttpError(401, "Authentication required.")
+
     const { data: enrollmentsData, error: enrollmentsError } = await supabase
       .from("student_enrollments")
       .select(`
@@ -165,7 +173,41 @@ export class StudentsService {
       throw new Error(enrollmentsError.message)
     }
 
-    return { enrollments: enrollmentsData}
+    /* Scores are keyed by student + module, with no direct relation an embed
+       could follow from an enrolment row, so they are fetched once and matched
+       by module id. Limited to this student by the score board's read policy
+       and by the explicit filter. */
+    const { data: scoreData, error: scoreError } = await supabase
+      .from("score_board")
+      .select("module_id, score, credit")
+      .eq("student_id", user.id)
+
+    if (scoreError) {
+      throw new Error(scoreError.message)
+    }
+
+    const scoresByModule = new Map(
+      (scoreData ?? []).map((row) => [row.module_id, row])
+    )
+
+    const enrollments = (enrollmentsData ?? []).map((row) => {
+      const moduleRef = first(
+        row.modules as
+          | { id: string; code: string; title: string }
+          | Array<{ id: string; code: string; title: string }>
+          | null
+          | undefined
+      )
+      const score = moduleRef ? scoresByModule.get(moduleRef.id) : undefined
+
+      return {
+        ...row,
+        score: score?.score ?? null,
+        credit: score?.credit ?? null,
+      }
+    })
+
+    return { enrollments }
   }
 
   static async createEnrollment(body: Array<{ module_id: string, level_id: string }>) {

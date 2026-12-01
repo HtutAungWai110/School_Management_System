@@ -8,8 +8,12 @@ export type NotificationType =
   | "enrollment_requested"
   | "batch_assigned"
   | "assignment_submitted"
+  | "assignment_received"
+  | "assignment_accepted"
+  | "assignment_turned_down"
   | "announcement_posted"
-  | "event_registered";
+  | "event_registered"
+  | "score_posted";
 
 /** Shape of `notifications.data`. Deliberately display-only: the row itself
  *  already carries recipient/sender/type, so anything needed to render a link

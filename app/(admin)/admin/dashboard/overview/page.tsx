@@ -1,7 +1,6 @@
 
 import { MetricCard } from "@/components/admin/metric-card.component"
 import { ActivityItem } from "@/components/admin/activity-item.component"
-import { AdmissionRow } from "@/components/admin/admission-row.component"
 import { MonthlyAttendanceChart } from "@/components/admin/monthly-attendance-chart.component"
 import { CircleHelp, GraduationCap, User, Users, ClipboardList, AlertTriangle, Mail } from "lucide-react"
 import { NotificationBell } from "@/components/notifications/notification-bell.component"
@@ -75,35 +74,6 @@ export default async function AdminPage() {
                 <ActivityItem icon={Mail} bg="bg-surface-container-high" iconColor="text-on-surface-variant" time="Yesterday">
                   Teacher <span className="font-bold">Sarah Jenkins</span> submitted leave request.
                 </ActivityItem>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-10">
-            <div className="bg-surface-container-lowest rounded-xl border border-primary/10 overflow-hidden shadow-[0_4px_6px_-1px_rgba(15,23,42,0.05)]">
-              <div className="p-6 border-b border-outline-variant/10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <h2 className="text-[20px] font-[600] leading-[28px] text-primary">Pending Admissions</h2>
-                <button className="bg-primary text-on-primary px-6 py-2 rounded text-[14px] font-[600] leading-[16px] tracking-[0.05em] hover:bg-secondary transition-colors duration-200">
-                  Process All
-                </button>
-              </div>
-              <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead className="bg-surface-container-low">
-                  <tr>
-                    {["Student Name", "Applied Course", "Date", "Status", "Action"].map((h) => (
-                      <th key={h} className="px-6 py-3 text-[12px] font-[500] leading-[16px] text-on-surface-variant uppercase tracking-wider">
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  <AdmissionRow initials="JD" name="John Doe" course="Intro to Web Dev" date="Oct 24, 2024" status="Reviewing" statusClass="bg-yellow-100 text-yellow-800 dark:bg-yellow-950/40 dark:text-yellow-400" />
-                  <AdmissionRow initials="AS" name="Alice Smith" course="Data Structures" date="Oct 23, 2024" status="Interviewed" statusClass="bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-400" />
-                  <AdmissionRow initials="MB" name="Michael Brown" course="Advanced Python" date="Oct 22, 2024" status="Reviewing" statusClass="bg-yellow-100 text-yellow-800 dark:bg-yellow-950/40 dark:text-yellow-400" />
-                </tbody>
-              </table>
               </div>
             </div>
           </div>

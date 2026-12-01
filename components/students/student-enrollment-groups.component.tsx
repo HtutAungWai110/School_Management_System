@@ -1,6 +1,14 @@
+"use client"
+
+import { useEffect } from "react"
+
 import { LEVEL_LABELS } from "@/components/levels/level-utils"
+import { cn } from "@/lib/utils.util"
 import { type EnrollmentLevelGroup } from "@/lib/enrollment.util"
 import type { EnrollmentStatus } from "@/types/enrollment.type"
+import type { CreditStatus } from "@/types/score-board.type"
+
+const HIGHLIGHT_ID = "highlighted-enrollment"
 
 /** `unassigned` is the default a freshly requested module sits at until an
  *  administrator approves it (which then sets `assigned`), so it reads as
@@ -21,13 +29,55 @@ const STATUS: Record<EnrollmentStatus, { label: string; pill: string }> = {
 
 const UNKNOWN_STATUS = "bg-surface-container-high text-on-surface-variant"
 
+/** Ordinary UI bands rather than the enum's lowercase form. */
+const CREDIT: Record<CreditStatus, { label: string; pill: string }> = {
+  distinction: {
+    label: "Distinction",
+    pill: "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
+  },
+  merit: {
+    label: "Merit",
+    pill: "bg-blue-50 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300",
+  },
+  pass: {
+    label: "Pass",
+    pill: "bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
+  },
+  failed: {
+    label: "Failed",
+    pill: "bg-rose-50 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300",
+  },
+}
+
 function formatDate(value: string) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return "—"
   return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
 }
 
-export default function StudentEnrollmentGroups({ groups }: { groups: EnrollmentLevelGroup[] }) {
+function formatScore(score: number | null) {
+  if (score === null || !Number.isFinite(score)) return "—"
+  return Number.isInteger(score) ? String(score) : String(Number(score.toFixed(2)))
+}
+
+export default function StudentEnrollmentGroups({
+  groups,
+  highlightedModuleId = null,
+}: {
+  groups: EnrollmentLevelGroup[]
+  highlightedModuleId?: string | null
+}) {
+  /* The row is already in the DOM on mount, so scrolling is a one-off after
+     hydration rather than a navigation hack. `HIGHLIGHT_ID` is only ever on
+     the first matching row, which keeps duplicate module ids from producing
+     duplicate anchors. */
+  useEffect(() => {
+    if (!highlightedModuleId) return
+    document
+      .getElementById(HIGHLIGHT_ID)
+      ?.scrollIntoView({ behavior: "smooth", block: "center" })
+  }, [highlightedModuleId])
+
   if (groups.length === 0) {
     return (
       <div className="rounded-xl border border-outline-variant/20 bg-surface-container-lowest/70 px-6 py-14 text-center">
@@ -70,11 +120,18 @@ export default function StudentEnrollmentGroups({ groups }: { groups: Enrollment
                 label: enrollment.status,
                 pill: UNKNOWN_STATUS,
               }
+              const credit = enrollment.credit ? CREDIT[enrollment.credit] : null
+              const isHighlighted =
+                Boolean(highlightedModuleId) && enrollment.module?.id === highlightedModuleId
 
               return (
                 <li
                   key={enrollment.id}
-                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 sm:gap-6"
+                  id={isHighlighted ? HIGHLIGHT_ID : undefined}
+                  className={cn(
+                    "flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 transition-colors sm:gap-6",
+                    isHighlighted && "bg-primary/5 ring-2 ring-inset ring-primary/35"
+                  )}
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span className="shrink-0 rounded bg-brand-soft px-1.5 py-0.5 font-mono text-[11px] font-medium leading-4 text-primary">
@@ -85,7 +142,24 @@ export default function StudentEnrollmentGroups({ groups }: { groups: Enrollment
                     </span>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-3">
+                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 sm:gap-4">
+                    <div className="text-right">
+                      <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-on-surface-variant">
+                        Score
+                      </p>
+                      <p className="mt-0.5 font-mono text-[14px] font-semibold leading-4 tabular-nums text-on-surface">
+                        {formatScore(enrollment.score)}
+                      </p>
+                    </div>
+
+                    {credit && (
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold leading-4 ${credit.pill}`}
+                      >
+                        {credit.label}
+                      </span>
+                    )}
+
                     <span className="font-mono text-[11px] leading-4 text-on-surface-variant">
                       {formatDate(enrollment.enrolledAt)}
                     </span>

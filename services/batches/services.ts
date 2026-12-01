@@ -205,6 +205,48 @@ async function loadProfileSummaries(
   );
 }
 
+/**
+ * How many replies each of the given top-level comments has.
+ *
+ * Replies are one level deep, so a single query filtered by `parent_id` covers
+ * every count on the page; the rows come back only to be grouped, which keeps
+ * the per-comment count out of N follow-up requests.
+ */
+async function loadReplyCounts(
+  supabase: ServerSupabase,
+  parentIds: string[]
+): Promise<Map<string, number>> {
+  const uniqueIds = [...new Set(parentIds)];
+  if (uniqueIds.length === 0) return new Map();
+
+  const { data, error } = await supabase
+    .from("batch_announcements_comments")
+    .select("parent_id")
+    .in("parent_id", uniqueIds);
+
+  if (error) throw new Error(error.message);
+
+  const counts = new Map<string, number>();
+  for (const row of (data ?? []) as Array<{ parent_id: string | null }>) {
+    if (!row.parent_id) continue;
+    counts.set(row.parent_id, (counts.get(row.parent_id) ?? 0) + 1);
+  }
+
+  return counts;
+}
+
+/** The exact reply count for one comment, after a reply was written. */
+async function countReplies(supabase: ServerSupabase, parentId: string): Promise<number> {
+  const { count, error } = await supabase
+    .from("batch_announcements_comments")
+    .select("id", { count: "exact", head: true })
+    .eq("parent_id", parentId);
+
+  if (error) throw new Error(error.message);
+
+  return count ?? 0;
+}
+
 /** Attaches the author summary to announcement rows fetched without the FK. */
 async function withAnnouncementAuthors(
   supabase: ServerSupabase,
@@ -734,6 +776,7 @@ export class BatchesService {
           turned_in_at,
           file_path,
           file_name,
+          received,
           profiles (
             id,
             full_name,
@@ -913,18 +956,20 @@ export class BatchesService {
   }
 
   /**
-   * One page of everyone else's comments, oldest first.
+   * One page of everyone else's top-level comments, oldest first.
    *
    * The signed-in user's own comments are served separately so the client can
    * pin them above the rest; the count here is the "others" total, which is
-   * what drives the load-more control.
+   * what drives the load-more control. Replies are not part of this list —
+   * they are fetched per comment — but each row carries its reply count so the
+   * thread knows whether it can be expanded.
    */
   static async getAnnouncementComments(
     batchId: string,
     announcementId: string,
     page: number,
     limit: number
-  ): Promise<{ data: AnnouncementComment[]; total: number }> {
+  ): Promise<{ data: AnnouncementComment[]; total: number; comments_count: number }> {
     const supabase = await createClient();
     const userId = await signedInUserId(supabase);
     await assertAnnouncementVisible(supabase, batchId, announcementId);
@@ -937,6 +982,7 @@ export class BatchesService {
         count: "exact",
       })
       .eq("announcement_id", announcementId)
+      .is("parent_id", null)
       .neq("profile_id", userId)
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })
@@ -944,22 +990,41 @@ export class BatchesService {
 
     if (error) throw new Error(error.message);
 
-    const rows = (data ?? []) as Array<Omit<AnnouncementComment, "author">>;
-    const authors = await loadProfileSummaries(
-      supabase,
-      rows.map((row) => row.profile_id)
-    );
+    const rows = (data ?? []) as Array<Omit<AnnouncementComment, "author" | "reply_count">>;
+    const [authors, replyCounts, counts] = await Promise.all([
+      loadProfileSummaries(
+        supabase,
+        rows.map((row) => row.profile_id)
+      ),
+      loadReplyCounts(
+        supabase,
+        rows.map((row) => row.id)
+      ),
+      supabase
+        .from("batch_announcements")
+        .select("comments_count")
+        .eq("id", announcementId)
+        .eq("batch_id", batchId)
+        .maybeSingle(),
+    ]);
+
+    if (counts.error) throw new Error(counts.error.message);
 
     return {
       data: rows.map((row) => ({
         ...row,
+        reply_count: replyCounts.get(row.id) ?? 0,
         author: authors.get(row.profile_id) ?? null,
       })),
       total: count ?? 0,
+      /* The trigger keeps this inclusive of replies, which is the number the
+         post itself shows. */
+      comments_count:
+        (counts.data as { comments_count: number } | null)?.comments_count ?? count ?? 0,
     };
   }
 
-  /** The signed-in user's comments on one announcement, newest first. */
+  /** The signed-in user's top-level comments on one announcement, newest first. */
   static async getOwnAnnouncementComments(
     batchId: string,
     announcementId: string
@@ -974,43 +1039,132 @@ export class BatchesService {
         count: "exact",
       })
       .eq("announcement_id", announcementId)
+      .is("parent_id", null)
       .eq("profile_id", userId)
       .order("created_at", { ascending: false })
       .order("id", { ascending: false });
 
     if (error) throw new Error(error.message);
 
-    const rows = (data ?? []) as Array<Omit<AnnouncementComment, "author">>;
-    const authors = await loadProfileSummaries(supabase, [userId]);
+    const rows = (data ?? []) as Array<Omit<AnnouncementComment, "author" | "reply_count">>;
+    const [authors, replyCounts] = await Promise.all([
+      loadProfileSummaries(supabase, [userId]),
+      loadReplyCounts(
+        supabase,
+        rows.map((row) => row.id)
+      ),
+    ]);
 
     return {
       data: rows.map((row) => ({
         ...row,
+        reply_count: replyCounts.get(row.id) ?? 0,
         author: authors.get(row.profile_id) ?? null,
       })),
       total: count ?? rows.length,
     };
   }
 
+  /** One page of replies under a top-level comment, oldest first. */
+  static async getAnnouncementReplies(
+    batchId: string,
+    announcementId: string,
+    parentId: string,
+    page: number,
+    limit: number
+  ): Promise<{ data: AnnouncementComment[]; total: number }> {
+    const supabase = await createClient();
+    await assertAnnouncementVisible(supabase, batchId, announcementId);
+
+    const { data: parent, error: parentError } = await supabase
+      .from("batch_announcements_comments")
+      .select("id")
+      .eq("id", parentId)
+      .eq("announcement_id", announcementId)
+      .maybeSingle();
+
+    if (parentError) throw new Error(parentError.message);
+    if (!parent) throw new HttpError(404, "That comment no longer exists");
+
+    const from = (page - 1) * limit;
+
+    const { data, error, count } = await supabase
+      .from("batch_announcements_comments")
+      .select("id, announcement_id, profile_id, parent_id, content, created_at", {
+        count: "exact",
+      })
+      .eq("parent_id", parentId)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, from + limit - 1);
+
+    if (error) throw new Error(error.message);
+
+    const rows = (data ?? []) as Array<Omit<AnnouncementComment, "author" | "reply_count">>;
+    const authors = await loadProfileSummaries(
+      supabase,
+      rows.map((row) => row.profile_id)
+    );
+
+    return {
+      data: rows.map((row) => ({
+        ...row,
+        reply_count: 0,
+        author: authors.get(row.profile_id) ?? null,
+      })),
+      total: count ?? 0,
+    };
+  }
+
+  /**
+   * Writes a comment, or a reply when `parentId` is given.
+   *
+   * The thread is kept one level deep: replying to a reply attaches the new
+   * row to that thread's top-level comment, so every reply is reachable from
+   * the comment it is displayed under.
+   */
   static async createAnnouncementComment(
     batchId: string,
     announcementId: string,
-    content: string
-  ): Promise<{ data: AnnouncementComment; comments_count: number }> {
+    content: string,
+    parentId?: string | null
+  ): Promise<{ data: AnnouncementComment; comments_count: number; reply_count: number | null }> {
     const supabase = await createClient();
     const userId = await signedInUserId(supabase);
     await assertAnnouncementVisible(supabase, batchId, announcementId);
 
+    let threadId: string | null = null;
+
+    if (parentId) {
+      const { data: parent, error: parentError } = await supabase
+        .from("batch_announcements_comments")
+        .select("id, parent_id")
+        .eq("id", parentId)
+        .eq("announcement_id", announcementId)
+        .maybeSingle();
+
+      if (parentError) throw new Error(parentError.message);
+      if (!parent) throw new HttpError(404, "That comment no longer exists");
+
+      const parentRow = parent as { id: string; parent_id: string | null };
+      threadId = parentRow.parent_id ?? parentRow.id;
+    }
+
     const { data, error } = await supabase
       .from("batch_announcements_comments")
-      .insert({ announcement_id: announcementId, profile_id: userId, content })
+      .insert({
+        announcement_id: announcementId,
+        profile_id: userId,
+        content,
+        parent_id: threadId,
+      })
       .select("id, announcement_id, profile_id, parent_id, content, created_at")
       .single();
 
     if (error) throw new Error(error.message);
 
     const authors = await loadProfileSummaries(supabase, [userId]);
-    const comment = data as Omit<AnnouncementComment, "author">;
+    const comment = data as Omit<AnnouncementComment, "author" | "reply_count">;
 
     /* The trigger has already counted the row by now, so the response can
        update the button without a second round trip from the client. */
@@ -1024,8 +1178,13 @@ export class BatchesService {
     if (countError) throw new Error(countError.message);
 
     return {
-      data: { ...comment, author: authors.get(userId) ?? null },
+      data: {
+        ...comment,
+        reply_count: 0,
+        author: authors.get(userId) ?? null,
+      },
       comments_count: (counts as { comments_count: number } | null)?.comments_count ?? 0,
+      reply_count: threadId ? await countReplies(supabase, threadId) : null,
     };
   }
 

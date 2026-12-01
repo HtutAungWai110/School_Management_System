@@ -3,6 +3,7 @@ import { HttpError } from "@/lib/errors/http.error";
 import { ASSIGNMENT_BUCKET, toStorageKey } from "@/lib/assignment.util";
 import { NotificationsService } from "@/services/notifications/services";
 import { first } from "@/lib/supabase.util";
+import type { AssignmentStatus } from "@/types/assignment.type";
 
 /** Includes student_assignments, so a panel can list who has turned work in.
  *  Shared by the admin list, the batch panel and
@@ -37,6 +38,8 @@ export const ASSIGNMENT_SUBMISSIONS_SELECT = `
     turned_in_at,
     file_path,
     file_name,
+    received,
+    status,
     profiles (
       id,
       full_name,
@@ -112,6 +115,206 @@ static async list(
     if (error) throw new Error(error.message)
 
     return data;
+  }
+
+  /**
+   * Marks one submission received, or back to pending.
+   *
+   * Authorised here rather than trusted from the caller: a teacher may only act
+   * on work set for them (or in a batch they teach), and an admin may act
+   * across teachers. The student is told once the update has committed.
+   */
+  static async setReceived(submissionId: string, received: boolean) {
+    const supabase = await createClient();
+
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+
+    if (userError) {
+      throw new Error(userError.message);
+    }
+
+    const { user } = userData;
+
+    if (!user) throw new HttpError(401, "Authentication required.");
+
+    const { data: submission, error: submissionError } = await supabase
+      .from("student_assignments")
+      .select(`
+        id,
+        assignment_id,
+        student_id,
+        received,
+        assignments (
+          id,
+          teacher_id,
+          batch_id,
+          modules ( code ),
+          batches ( batch_name )
+        )
+        `)
+      .eq("id", submissionId)
+      .maybeSingle();
+
+    if (submissionError) throw new Error(submissionError.message);
+    if (!submission) throw new HttpError(404, "Submission not found.");
+
+    const assignment = first<{
+      id: string;
+      teacher_id: string | null;
+      batch_id: string;
+      modules: { code?: string | null } | Array<{ code?: string | null }> | null;
+      batches: { batch_name?: string | null } | Array<{ batch_name?: string | null }> | null;
+    }>(submission.assignments);
+
+    const { data: caller } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    let permitted = caller?.role === "admin" || assignment?.teacher_id === user.id;
+
+    /* A teacher who takes the batch but did not set this particular assignment
+       still needs to be able to take receipt of the work. */
+    if (!permitted && assignment?.batch_id) {
+      const { data: teaching } = await supabase
+        .from("timetables")
+        .select("id")
+        .eq("teacher_id", user.id)
+        .eq("batch_id", assignment.batch_id)
+        .limit(1)
+        .maybeSingle();
+
+      permitted = Boolean(teaching);
+    }
+
+    if (!permitted) {
+      throw new HttpError(403, "You do not have access to this submission.");
+    }
+
+    /* Idempotent: a second click must not write another notification. */
+    if (Boolean(submission.received) === received) {
+      return submission;
+    }
+
+    const { data: updated, error: updateError } = await supabase
+      .from("student_assignments")
+      .update({ received })
+      .eq("id", submissionId)
+      .select("id, assignment_id, student_id, turned_in_at, file_path, file_name, received")
+      .single();
+
+    if (updateError) throw new Error(updateError.message);
+
+    if (received && assignment) {
+      await NotificationsService.notifyStudentOfSubmissionReceived({
+        studentId: submission.student_id,
+        assignmentId: assignment.id,
+        actorId: user.id,
+        moduleCode: first<{ code?: string | null }>(assignment.modules)?.code ?? null,
+        batchName: first<{ batch_name?: string | null }>(assignment.batches)?.batch_name ?? null,
+      });
+    }
+
+    return updated;
+  }
+
+  /**
+   * Sets the review outcome on one submission and tells the student.
+   *
+   * Authorisation mirrors `setReceived`: the assignment's teacher (or any
+   * teacher who takes the batch) may review it, and an admin may review across
+   * teachers. The notification is skipped when the status is unchanged, so
+   * re-clicking Accept does not produce another inbox row.
+   */
+  static async setStatus(submissionId: string, status: AssignmentStatus) {
+    const supabase = await createClient();
+
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+
+    if (userError) {
+      throw new Error(userError.message);
+    }
+
+    const { user } = userData;
+
+    if (!user) throw new HttpError(401, "Authentication required.");
+
+    const { data: submission, error: submissionError } = await supabase
+      .from("student_assignments")
+      .select(`
+        id,
+        assignment_id,
+        student_id,
+        status,
+        assignments (
+          id,
+          teacher_id,
+          batch_id,
+          modules ( code )
+        )
+        `)
+      .eq("id", submissionId)
+      .maybeSingle();
+
+    if (submissionError) throw new Error(submissionError.message);
+    if (!submission) throw new HttpError(404, "Submission not found.");
+
+    const assignment = first<{
+      id: string;
+      teacher_id: string | null;
+      batch_id: string;
+      modules: { code?: string | null } | Array<{ code?: string | null }> | null;
+    }>(submission.assignments);
+
+    const { data: caller } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    let permitted = caller?.role === "admin" || assignment?.teacher_id === user.id;
+
+    if (!permitted && assignment?.batch_id) {
+      const { data: teaching } = await supabase
+        .from("timetables")
+        .select("id")
+        .eq("teacher_id", user.id)
+        .eq("batch_id", assignment.batch_id)
+        .limit(1)
+        .maybeSingle();
+
+      permitted = Boolean(teaching);
+    }
+
+    if (!permitted) {
+      throw new HttpError(403, "You do not have access to this submission.");
+    }
+
+    if (submission.status === status) {
+      return submission;
+    }
+
+    const { data: updated, error: updateError } = await supabase
+      .from("student_assignments")
+      .update({ status })
+      .eq("id", submissionId)
+      .select("id, assignment_id, student_id, turned_in_at, file_path, file_name, received, status")
+      .single();
+
+    if (updateError) throw new Error(updateError.message);
+
+    if (assignment && (status === "accepted" || status === "turneddown")) {
+      await NotificationsService.notifyStudentOfSubmissionStatus({
+        studentId: submission.student_id,
+        assignmentId: assignment.id,
+        actorId: user.id,
+        status,
+        moduleCode: first<{ code?: string | null }>(assignment.modules)?.code ?? null,
+      });
+    }
+
+    return updated;
   }
 
   static async submit(
