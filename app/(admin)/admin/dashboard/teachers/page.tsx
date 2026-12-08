@@ -1,7 +1,8 @@
 import { MetricCard } from "@/components/admin/metric-card.component"
+import { InviteUserDialog } from "@/components/admin/invite-user-dialog.component"
 import { PaginationNav } from "@/components/navigation/pagination-nav.component"
 import { TeacherRow } from "@/components/teachers/teacher-row.component"
-import { CircleHelp, Users, UserPlus, ClipboardCheck, Plus } from "lucide-react"
+import { CircleHelp, Users, UserPlus, ClipboardCheck } from "lucide-react"
 import { NotificationBell } from "@/components/notifications/notification-bell.component"
 import SearchBar from "@/components/search/searchbar.component"
 import FilterButton from "@/components/search/filter-dropdown.component"
@@ -83,10 +84,7 @@ export default async function TeachersPage({ searchParams }: PageProps) {
               <h2 className="text-[20px] font-[600] leading-[28px] text-primary">Teacher Directory</h2>
               <div className="flex gap-4 items-center">
                 <FilterButton options={[{ label: "New this month", value: "recent" }]} />
-                <button className="bg-primary text-on-primary px-6 py-2 rounded text-[14px] font-[600] leading-[16px] tracking-[0.05em] hover:bg-secondary transition-colors duration-200 flex items-center gap-2">
-                  <Plus className="w-5 h-5" />
-                  Add Teacher
-                </button>
+                <InviteUserDialog role="teacher" endpoint="/api/teachers" label="Add Teacher" />
               </div>
             </div>
             <div className="overflow-x-auto">

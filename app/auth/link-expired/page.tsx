@@ -21,7 +21,9 @@ export default function LinkExpiredPage() {
     try {
       // Triggers a password reset link which grants access to /set-password
       const supabase = createClient();
-      const { error } = await supabase.auth.resetPasswordForEmail(email);
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/auth/callback?next=/set-password`,
+      });
 
       if (error) {
         setError(error.message);

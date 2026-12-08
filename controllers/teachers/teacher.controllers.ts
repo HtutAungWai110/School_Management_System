@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { TeachersService } from "@/services/teachers/services";
+import { AuthService } from "@/services/auth/services";
 import { handleError } from "@/lib/errors/error.handler";
 import { HttpError } from "@/lib/errors/http.error";
 import { createClient } from "@/lib/supabase/server.client";
@@ -20,6 +21,22 @@ export class TeacherController {
     try {
       const result = await TeachersService.list(search, filter, page, id);
       return NextResponse.json(result);
+    } catch (error) {
+      return handleError(error);
+    }
+  }
+
+  static async invite(request: NextRequest) {
+    const body = await request.json().catch(() => ({}));
+
+    try {
+      const data = await AuthService.inviteUser({
+        email: typeof body?.email === "string" ? body.email : "",
+        fullName: typeof body?.fullName === "string" ? body.fullName : "",
+        role: "teacher",
+      });
+
+      return NextResponse.json(data, { status: 201 });
     } catch (error) {
       return handleError(error);
     }

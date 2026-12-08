@@ -2,15 +2,14 @@
 
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Mail, Lock, User, Eye, EyeOff } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button.component';
 import { Input } from '@/components/ui/input.component';
-import { loginWithEmail, signUpWithEmail } from '@/app/auth/auth.action';
+import { loginWithEmail } from '@/app/auth/auth.action';
 import { createClient } from '@/lib/supabase/browser.client';
 import {
   sanitizeText,
   isSafeEmail,
-  isSafeName,
   hasEmoji,
   containsControlCharacters,
   containsUnsafeCharacters,
@@ -18,14 +17,17 @@ import {
 import Image from 'next/image';
 
 type FormValues = {
-  fullName: string;
   email: string;
   password: string;
 };
 
+type Mode = 'login' | 'recovery';
+
 export default function AuthForm() {
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [mode, setMode] = useState<Mode>('login');
   const [showPassword, setShowPassword] = useState(false);
+  const [recoveryNotice, setRecoveryNotice] = useState<string | null>(null);
+  const [recoverySending, setRecoverySending] = useState(false);
 
   const {
     register,
@@ -46,16 +48,38 @@ export default function AuthForm() {
   };
 
   const onSubmit = async (data: FormValues) => {
+    /* Recovery is a browser-side Auth call, not an app route: the link in the
+       email comes back through /auth/callback to /set-password. */
+    if (mode === 'recovery') {
+      const email = sanitizeText(data.email);
+      setRecoveryNotice(null);
+      setRecoverySending(true);
+
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/auth/callback?next=/set-password`,
+      });
+
+      setRecoverySending(false);
+      setRecoveryNotice(
+        error
+          ? error.message
+          : `If an account exists for ${email}, a reset link is on its way.`
+      );
+      return;
+    }
+
     const formData = new FormData();
     formData.append('email', sanitizeText(data.email));
     formData.append('password', sanitizeText(data.password));
-    if (mode === 'signup') {
-      formData.append('fullName', sanitizeText(data.fullName));
-      await signUpWithEmail(formData);
-    } else {
-      await loginWithEmail(formData);
-    }
+    await loginWithEmail(formData);
   };
+
+  function switchTo(next: Mode) {
+    setMode(next);
+    setRecoveryNotice(null);
+  }
+
+  const busy = isSubmitting || recoverySending;
 
   return (
     <div className="w-full max-w-sm">
@@ -69,49 +93,16 @@ export default function AuthForm() {
           />
         </div>
         <h1 className="text-[26px] font-bold tracking-tight text-primary">
-          {mode === 'login' ? 'Welcome back' : 'Create account'}
+          {mode === 'login' ? 'Welcome back' : 'Forgot password?'}
         </h1>
         <p className="mt-1 text-sm text-on-surface-variant">
           {mode === 'login'
             ? 'Sign in to your learning dashboard'
-            : 'Start your learning journey'}
+            : 'Enter your email and we will send you a reset link'}
         </p>
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        {mode === 'signup' && (
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-on-surface" htmlFor="fullName">
-              Full name
-            </label>
-            <div className="relative">
-              <User className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-on-surface-variant" />
-              <Input
-                id="fullName"
-                {...register('fullName', {
-                  required: 'Name is required',
-                  minLength: { value: 4, message: 'Name must be at least 4 characters' },
-                  maxLength: { value: 20, message: 'Name must be at most 20 characters' },
-                  validate: (value) => {
-                    if (hasEmoji(value)) return 'Emoji are not allowed';
-                    if (containsControlCharacters(value) || containsUnsafeCharacters(value)) {
-                      return 'Name contains invalid characters';
-                    }
-                    if (!isSafeName(value)) return 'Name can only contain letters, spaces, and . \' -';
-                    return true;
-                  },
-                })}
-                type="text"
-                placeholder="Enter your full name"
-                className="pl-10"
-              />
-            </div>
-            {errors.fullName && (
-              <p className="text-xs text-destructive my-3">{errors.fullName.message}</p>
-            )}
-          </div>
-        )}
-
         <div className="space-y-1.5">
           <label className="text-sm font-medium text-on-surface" htmlFor="email">
             Email
@@ -141,106 +132,107 @@ export default function AuthForm() {
           )}
         </div>
 
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <label className="text-sm font-medium text-on-surface" htmlFor="password">
-              Password
-            </label>
-            {mode === 'login' && (
-              <a href="#" className="text-xs font-medium text-secondary transition-colors hover:text-primary">
+        {mode === 'login' && (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-sm font-medium text-on-surface" htmlFor="password">
+                Password
+              </label>
+              <button
+                type="button"
+                onClick={() => switchTo('recovery')}
+                className="text-xs font-medium text-secondary transition-colors hover:text-primary"
+              >
                 Forgot?
-              </a>
+              </button>
+            </div>
+            <div className="relative">
+              <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-on-surface-variant" />
+              <Input
+                id="password"
+                {...register('password', {
+                  required: 'Password is required',
+                  minLength: { value: 8, message: 'Password must be at least 8 characters' },
+                  validate: (value) => {
+                    if (/\s/.test(value)) return 'Password cannot contain spaces';
+                    if (hasEmoji(value)) return 'Emoji are not allowed';
+                    if (containsControlCharacters(value) || containsUnsafeCharacters(value)) {
+                      return 'Password contains invalid characters';
+                    }
+                    return true;
+                  },
+                })}
+                type={showPassword ? 'text' : 'password'}
+                placeholder="********"
+                className="pl-10 pr-10"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant transition-colors hover:text-on-surface"
+                tabIndex={-1}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+              </button>
+            </div>
+            {errors.password && (
+              <p className="text-xs text-destructive my-3">{errors.password.message}</p>
             )}
           </div>
-          <div className="relative">
-            <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-on-surface-variant" />
-            <Input
-              id="password"
-              {...register('password', {
-                required: 'Password is required',
-                minLength: { value: 8, message: 'Password must be at least 8 characters' },
-                validate: (value) => {
-                  if (/\s/.test(value)) return 'Password cannot contain spaces';
-                  if (hasEmoji(value)) return 'Emoji are not allowed';
-                  if (containsControlCharacters(value) || containsUnsafeCharacters(value)) {
-                    return 'Password contains invalid characters';
-                  }
-                  return true;
-                },
-              })}
-              type={showPassword ? 'text' : 'password'}
-              placeholder="********"
-              className="pl-10 pr-10"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant transition-colors hover:text-on-surface"
-              tabIndex={-1}
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-            >
-              {showPassword ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-            </button>
-          </div>
-          {errors.password && (
-            <p className="text-xs text-destructive my-3">{errors.password.message}</p>
-          )}
-        </div>
+        )}
+
+        {mode === 'recovery' && recoveryNotice && (
+          <p className="rounded-lg border border-outline-variant/30 bg-surface-container-low px-3 py-2 text-[13px] leading-[18px] text-on-surface-variant">
+            {recoveryNotice}
+          </p>
+        )}
 
         <Button
           type="submit"
-          disabled={isSubmitting}
+          disabled={busy}
           className="w-full"
           size="lg"
         >
-          {isSubmitting ? 'Please wait...' : mode === 'login' ? 'Log in' : 'Sign up'}
+          {busy
+            ? 'Please wait...'
+            : mode === 'login'
+              ? 'Log in'
+              : 'Send reset link'}
         </Button>
+
+        {mode === 'recovery' && (
+          <button
+            type="button"
+            onClick={() => switchTo('login')}
+            className="mx-auto flex items-center gap-1.5 text-sm font-medium text-on-surface-variant transition-colors hover:text-primary"
+          >
+            <ArrowLeft className="size-4" />
+            Back to log in
+          </button>
+        )}
       </form>
 
-      <div className="mt-6 text-center">
-        <p className="text-sm text-on-surface-variant">
-          {mode === 'login' ? (
-            <>
-              Don&apos;t have an account?{' '}
-              <button
-                type="button"
-                onClick={() => setMode('signup')}
-                className="font-semibold text-primary underline-offset-2 hover:underline"
-              >
-                Sign up
-              </button>
-            </>
-          ) : (
-            <>
-              Already have an account?{' '}
-              <button
-                type="button"
-                onClick={() => setMode('login')}
-                className="font-semibold text-primary underline-offset-2 hover:underline"
-              >
-                Log in
-              </button>
-            </>
-          )}
-        </p>
-      </div>
+      {mode === 'login' && (
+        <>
+          <div className="flex w-full items-center gap-4 py-6">
+            <div className="h-px flex-1 bg-outline-variant/30" />
+            <span className="text-xs font-medium uppercase tracking-widest text-on-surface-variant">or</span>
+            <div className="h-px flex-1 bg-outline-variant/30" />
+          </div>
 
-      <div className="flex w-full items-center gap-4 py-6">
-        <div className="h-px flex-1 bg-outline-variant/30" />
-        <span className="text-xs font-medium uppercase tracking-widest text-on-surface-variant">or</span>
-        <div className="h-px flex-1 bg-outline-variant/30" />
-      </div>
-
-      <Button
-        type="button"
-        variant="outline"
-        onClick={handleGoogleSignIn}
-        className="w-full"
-        size="lg"
-      >
-        <GoogleIcon className="h-5 w-5" />
-        Continue with Google
-      </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleGoogleSignIn}
+            className="w-full"
+            size="lg"
+          >
+            <GoogleIcon className="h-5 w-5" />
+            Continue with Google
+          </Button>
+        </>
+      )}
     </div>
   );
 }

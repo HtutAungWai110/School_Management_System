@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reset your CodePoint Academy password</title>
+  </head>
+  <body style="margin:0;padding:0;background-color:#f1f5f4;font-family:'Plus Jakarta Sans','Segoe UI',Helvetica,Arial,sans-serif;color:#0f172a;">
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;">
+      Choose a new password for your CodePoint Academy account.
+    </div>
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f1f5f4;padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background-color:#ffffff;border:1px solid #dbe4e2;border-radius:16px;overflow:hidden;">
+            <tr>
+              <td style="padding:28px 32px 0 32px;">
+                <span style="font-size:16px;font-weight:700;letter-spacing:-0.01em;color:#0f4c4c;">CodePoint Academy</span>
+              </td>
+            </tr>
+
+            <tr>
+              <td style="padding:24px 32px 0 32px;">
+                <h1 style="margin:0;font-size:22px;line-height:30px;font-weight:700;color:#0f172a;">Reset your password</h1>
+                <p style="margin:12px 0 0 0;font-size:14px;line-height:22px;color:#475569;">
+                  We received a request to reset the password for your CodePoint Academy
+                  account. Choose a new one with the button below.
+                </p>
+              </td>
+            </tr>
+
+            <tr>
+              <td style="padding:24px 32px 0 32px;">
+                <a
+                  href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&amp;type=recovery&amp;next=/set-password"
+                  style="display:inline-block;background-color:#0f4c4c;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;line-height:20px;padding:12px 22px;border-radius:10px;"
+                >
+                  Choose a new password
+                </a>
+              </td>
+            </tr>
+
+            <tr>
+              <td style="padding:24px 32px 0 32px;">
+                <p style="margin:0;font-size:12px;line-height:18px;color:#64748b;">
+                  If the button does not work, copy this link into your browser:
+                </p>
+                <p style="margin:6px 0 0 0;font-size:12px;line-height:18px;word-break:break-all;">
+                  <a
+                    href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&amp;type=recovery&amp;next=/set-password"
+                    style="color:#0f4c4c;"
+                  >{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&amp;type=recovery&amp;next=/set-password</a>
+                </p>
+              </td>
+            </tr>
+
+            <tr>
+              <td style="padding:24px 32px 28px 32px;">
+                <p style="margin:0;font-size:12px;line-height:18px;color:#64748b;">
+                  This link can be used once and expires. If you did not ask for a reset, you
+                  can ignore this email &mdash; your password will not change.
+                </p>
+              </td>
+            </tr>
+
+            <tr>
+              <td style="padding:16px 32px;background-color:#f8faf9;border-top:1px solid #e6ecea;">
+                <p style="margin:0;font-size:11px;line-height:16px;color:#94a3b8;">
+                  You received this email because a password reset was requested for your
+                  CodePoint Academy account.
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
