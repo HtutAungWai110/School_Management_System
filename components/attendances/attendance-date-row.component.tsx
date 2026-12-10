@@ -8,7 +8,15 @@ import {
   AttendanceStudentTable,
   type AttendanceUpdate,
 } from "./attendance-student-table.component"
-import type { AttendanceDayCount, AttendanceStudent } from "@/types/attendance.type"
+import {
+  buildAttendanceRosterHtml,
+  printHtmlDocument,
+} from "@/lib/attendance-print.util"
+import type {
+  AttendanceCalendarSession,
+  AttendanceDayCount,
+  AttendanceStudent,
+} from "@/types/attendance.type"
 
 /** A stable identity for the roster's *contents*, so the table re-seeds its
  *  drafts whenever a saved edit comes back different. */
@@ -28,10 +36,13 @@ function rosterFingerprint(students: AttendanceStudent[]): string {
 export function AttendanceDateRow({
   timetableId,
   day,
+  session,
   onSaved,
 }: {
   timetableId: string
   day: AttendanceDayCount
+  /** The parent session, for the header of the printed sheet. */
+  session: AttendanceCalendarSession
   onSaved: () => void
 }) {
   const [expanded, setExpanded] = useState(false)
@@ -70,6 +81,24 @@ export function AttendanceDateRow({
     } finally {
       setSaving(false)
     }
+  }
+
+  function handleExport() {
+    printHtmlDocument(
+      buildAttendanceRosterHtml(
+        {
+          batchName: session.batches?.batch_name,
+          className: session.classes?.class_number,
+          date: day.date,
+          endTime: session.end_time,
+          moduleCode: session.modules?.code,
+          moduleTitle: session.modules?.title,
+          startTime: session.start_time,
+          teacherName: session.profiles?.full_name,
+        },
+        roster.data ?? []
+      )
+    )
   }
 
   return (
@@ -137,6 +166,7 @@ export function AttendanceDateRow({
                 onEnterEdit={() => setEditMode(true)}
                 onCancel={() => setEditMode(false)}
                 onSave={handleSave}
+                onExport={handleExport}
               />
             </>
           )}

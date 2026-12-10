@@ -4,10 +4,24 @@ import { LEVEL_LABELS, type ModuleEntry } from "./level-utils"
 import LevelProgress from "./level-progress.component"
 import ModuleCard from "./module-card.component"
 import EnrollCoursePanel from "./enroll-course-panel.component"
+import { formatDurationMonths, formatGbp, formatMmk } from "@/lib/fee.util"
 
 export function LevelIcon({ num }: { num: string }) {
   const Icon = num === "3" ? Terminal : num === "4" ? Code : GraduationCap
   return <Icon className="w-5 h-5" />
+}
+
+function LevelStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-border bg-background/60 px-3 py-2">
+      <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-on-surface-variant">
+        {label}
+      </p>
+      <p data-numeric className="mt-0.5 text-[13px] font-semibold leading-4 text-foreground">
+        {value}
+      </p>
+    </div>
+  )
 }
 
 export default function LevelSection({
@@ -16,7 +30,14 @@ export default function LevelSection({
   brief,
   moduleBriefs,
 }: {
-  level: { id: string; description: string; modules_level: ModuleEntry[] }
+  level: {
+    id: string
+    description: string
+    duration: number | null
+    tuition_fees: number | null
+    exam_fees: number | null
+    modules_level: ModuleEntry[]
+  }
   levelLabel: string
   brief?: string
   moduleBriefs: Record<string, string>
@@ -48,6 +69,12 @@ export default function LevelSection({
                 {brief}
               </p>
             )}
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              <LevelStat label="Duration" value={formatDurationMonths(level.duration)} />
+              <LevelStat label="Tuition fee" value={formatMmk(level.tuition_fees)} />
+              <LevelStat label="Exam fee" value={formatGbp(level.exam_fees)} />
+            </div>
           </div>
 
           <div className="flex w-full shrink-0 flex-col gap-4 sm:flex-row sm:items-center sm:justify-between lg:w-auto lg:flex-col lg:items-end lg:gap-3">

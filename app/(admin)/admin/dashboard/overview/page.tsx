@@ -78,22 +78,6 @@ export default async function AdminPage() {
             </div>
           </div>
         </div>
-
-        <footer className="bg-surface-container-lowest border-t border-outline-variant/10 mt-10">
-          <div className="flex flex-col md:flex-row justify-between items-center gap-4 px-4 py-6 sm:px-6 lg:px-12 w-full max-w-[1440px] mx-auto">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-4 md:mb-0">
-              <span className="text-[14px] font-[600] leading-[16px] tracking-[0.05em] text-on-surface">CodePoint Academy</span>
-              <span className="text-[12px] font-[500] leading-[16px] text-secondary">© 2024 ScholarlyAdmin School Management System</span>
-            </div>
-            <div className="flex flex-wrap gap-4 sm:gap-6">
-              {["Help Center", "Privacy Policy", "Terms of Service"].map((link) => (
-                <a key={link} href="#" className="text-[12px] font-[500] leading-[16px] text-on-surface-variant hover:text-primary transition-colors">
-                  {link}
-                </a>
-              ))}
-            </div>
-          </div>
-        </footer>
       </main>
     </div>
   )

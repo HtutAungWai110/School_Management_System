@@ -3,6 +3,7 @@ import { StudentsService } from "@/services/students/services";
 import { AuthService } from "@/services/auth/services";
 import { handleError } from "@/lib/errors/error.handler";
 import { readIdParam, readIdParams, readMonthParam, readUuidParam } from "@/lib/api.util";
+import type { PaymentPlanType } from "@/types/payment.type";
 
 export class StudentController {
   static async list(request: NextRequest) {
@@ -75,10 +76,49 @@ export class StudentController {
     }
   }
 
-  static async createEnrollments(request: NextRequest) {
+  static async getPayments() {
     try {
-      const body = await request.json()
-      const { enrollmentResults } = await StudentsService.createEnrollment(body)
+      const data = await StudentsService.getPayments()
+      return NextResponse.json(data)
+    } catch (error) {
+      return handleError(error);
+    }
+  }
+
+  static async createEnrollments(request: NextRequest) {
+    const body = await request.json().catch(() => null)
+
+    const plan: PaymentPlanType | undefined = body?.plan
+    const modules: Array<{ module_id: string; level_id: string }> | null = Array.isArray(
+      body?.modules
+    )
+      ? body.modules
+      : null
+
+    if (plan !== "100%" && plan !== "30/30/45" && plan !== "monthly") {
+      return NextResponse.json(
+        { error: "Choose a payment plan: 100%, 30/30/45 or monthly" },
+        { status: 400 }
+      )
+    }
+
+    if (!modules || modules.length === 0) {
+      return NextResponse.json({ error: "Select at least one module" }, { status: 400 })
+    }
+
+    const validModules = modules.every(
+      (item) => typeof item?.module_id === "string" && typeof item?.level_id === "string"
+    )
+
+    if (!validModules) {
+      return NextResponse.json(
+        { error: "Every module needs a module_id and a level_id" },
+        { status: 400 }
+      )
+    }
+
+    try {
+      const { enrollmentResults } = await StudentsService.createEnrollment(plan, modules)
       return NextResponse.json({ enrollmentResults })
     } catch (error) {
       return handleError(error);

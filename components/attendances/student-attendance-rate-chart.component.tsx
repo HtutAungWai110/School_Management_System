@@ -1,19 +1,47 @@
 "use client"
 
 import { motion } from "motion/react"
-import { Mail, Phone } from "lucide-react"
+import { FileDown, Mail, Phone } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { buildStudentRatesHtml, printHtmlDocument } from "@/lib/attendance-print.util"
 import type { StudentModuleRate } from "@/types/attendance.type"
 
 export function StudentAttendanceRateChart({
   students,
+  subtitle,
 }: {
   students: StudentModuleRate[]
+  /** Printed under the title, e.g. the month the rates cover. */
+  subtitle?: string
 }) {
   if (students.length === 0) return null
 
+  /* Every row shares one column count, taken from the student with the most
+     modules, so a module column is the same width in every row instead of
+     stretching to fill whichever row has fewer. Shorter rows simply leave the
+     remaining columns empty, and modules stay left to right. */
+  const columnCount = students.reduce(
+    (max, student) => Math.max(max, student.modules.length),
+    1
+  )
+
+  /* The printed sheet is built from the same rows the chart shows, so a search
+     filter in the panel is reflected in the PDF. */
+  function handleExport() {
+    printHtmlDocument(buildStudentRatesHtml(students, { subtitle }))
+  }
+
   return (
-    <div className="max-h-96 overflow-y-auto pr-1">
+    <div>
+      <div className="mb-3 flex justify-end">
+        <Button type="button" size="sm" variant="outline" onClick={handleExport}>
+          <FileDown className="size-3.5" />
+          Export PDF
+        </Button>
+      </div>
+
+      <div className="max-h-96 overflow-y-auto pr-1">
       {students.map((student) => (
         <div
           key={student.studentId}
@@ -36,19 +64,22 @@ export function StudentAttendanceRateChart({
               </span>
             )}
           </div>
-          <div className="mt-2 flex items-stretch gap-4">
+          <div
+            className="mt-2 grid items-stretch gap-3"
+            style={{ gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))` }}
+          >
             {student.modules.map((mod, i) => (
               <Tooltip key={mod.moduleId}>
                 <TooltipTrigger
                   render={
-                    <div className="min-w-16 flex-1 cursor-pointer" aria-hidden="true" />
+                    <div className="min-w-0 cursor-pointer" aria-hidden="true" />
                   }
                 >
                   <div className="flex items-baseline justify-between gap-1">
-                    <span className="text-[11px] font-[600] leading-[14px] text-on-surface-variant">
+                    <span className="truncate text-[11px] font-[600] leading-[14px] text-on-surface-variant">
                       {mod.code}
                     </span>
-                    <span className="text-[11px] font-[700] leading-[14px] text-on-surface">
+                    <span className="shrink-0 text-[11px] font-[700] leading-[14px] text-on-surface">
                       {mod.percentage}%
                     </span>
                   </div>
@@ -78,6 +109,7 @@ export function StudentAttendanceRateChart({
           </div>
         </div>
       ))}
+      </div>
     </div>
   )
 }

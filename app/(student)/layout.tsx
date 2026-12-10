@@ -3,6 +3,7 @@ import ProfileStoreSync from "@/components/profile/profile-store-sync.component"
 import { AccountCompletionReminder } from "@/components/profile/account-completion-reminder.component"
 import { RouteProgress } from "@/components/navigation/route-progress.component"
 import { NotificationBell } from "@/components/notifications/notification-bell.component"
+import { UniversalFooter } from "@/components/navigation/universal-footer.component"
 
 export default async function StudentLayout({
   children,
@@ -29,6 +30,7 @@ export default async function StudentLayout({
       </div>
 
       {children}
+      <UniversalFooter />
     </main>
   )
 }

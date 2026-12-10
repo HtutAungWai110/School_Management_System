@@ -2,7 +2,6 @@ import { createClient } from "@/lib/supabase/server.client";
 import { HttpError } from "@/lib/errors/http.error";
 import {
   DAY_OF_WEEK_LABELS,
-  type ClassWindowSlot,
   type TimetableStatus,
   type TimetableWindowAvailability,
 } from "@/types/timetable.type";
@@ -420,9 +419,13 @@ export class TimetablesService {
    *
    * The scheduling wizard now picks the classroom last, so it needs the inverse
    * of `getClassAvailability`: one call answers every room for the chosen slot
-   * instead of one room's whole week. Overlap is resolved the same way the
-   * create/update checks resolve it — an inclusive range in SQL, then a strict
-   * comparison on the `HH:MM` values.
+   * instead of one room's whole week.
+   *
+   * The read goes through the `get_window_availability` RPC because RLS on
+   * timetables narrows a teacher to their own sessions: a direct query would
+   * hide every other room occupant (and the edited session is excluded anyway,
+   * so the list came back empty). The function is SECURITY DEFINER, checks the
+   * caller is signed in, and resolves overlap with a strict time comparison.
    */
   static async getWindowAvailability({
     dayOfWeek,
@@ -441,55 +444,25 @@ export class TimetablesService {
   }): Promise<TimetableWindowAvailability> {
     const supabase = await createClient();
 
-    const { data, error } = await supabase
-      .from("timetables")
-      .select(`
-        id,
-        class_id,
-        teacher_id,
-        batch_id,
-        day_of_week,
-        start_time,
-        end_time,
-        modules (
-          id,
-          code,
-          title
-        ),
-        batches (
-          id,
-          batch_name
-        ),
-        profiles (
-          id,
-          full_name
-        )
-      `)
-      .eq("day_of_week", dayOfWeek)
-      .eq("status", "ongoing")
-      .lte("start_time", end)
-      .gte("end_time", start)
-      .order("start_time", { ascending: true });
+    const { data, error } = await supabase.rpc("get_window_availability", {
+      p_day_of_week: dayOfWeek,
+      p_start: start,
+      p_end: end,
+      p_teacher_id: teacherId ?? null,
+      p_batch_id: batchId ?? null,
+      p_exclude_id: excludeId ?? null,
+    });
 
     if (error) {
       throw new Error(error.message);
     }
 
-    const overlapping = ((data ?? []) as unknown as ClassWindowSlot[]).filter(
-      (slot) =>
-        slot.id !== excludeId &&
-        start < slot.end_time.slice(0, 5) &&
-        end > slot.start_time.slice(0, 5)
-    );
+    const result = (data ?? {}) as Partial<TimetableWindowAvailability>;
 
     return {
-      classSlots: overlapping,
-      teacherConflict: teacherId
-        ? (overlapping.find((slot) => slot.teacher_id === teacherId) ?? null)
-        : null,
-      batchConflict: batchId
-        ? (overlapping.find((slot) => slot.batch_id === batchId) ?? null)
-        : null,
+      classSlots: result.classSlots ?? [],
+      teacherConflict: result.teacherConflict ?? null,
+      batchConflict: result.batchConflict ?? null,
     };
   }
 

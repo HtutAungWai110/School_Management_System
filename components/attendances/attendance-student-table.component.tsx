@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { PenLine } from "lucide-react"
+import { FileDown, PenLine } from "lucide-react"
 import { cn } from "@/lib/utils.util"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -60,6 +60,8 @@ type Props = {
   onEnterEdit: () => void
   onCancel: () => void
   onSave: (updates: AttendanceUpdate[]) => void
+  /** When given, a read-mode action opens the print/PDF export for this roster. */
+  onExport?: () => void
 }
 
 export function AttendanceStudentTable({
@@ -69,6 +71,7 @@ export function AttendanceStudentTable({
   onEnterEdit,
   onCancel,
   onSave,
+  onExport,
 }: Props) {
   const sorted = [...students].sort((a, b) =>
     (a.full_name ?? "").localeCompare(b.full_name ?? "")
@@ -162,10 +165,18 @@ export function AttendanceStudentTable({
     <div className="pl-12 pr-5 pb-3">
       <div className="flex flex-wrap items-center justify-end gap-2 mb-2">
         {!editMode ? (
-          <Button type="button" size="sm" variant="outline" onClick={onEnterEdit}>
-            <PenLine className="size-3.5" />
-            Edit Attendance
-          </Button>
+          <>
+            {onExport && (
+              <Button type="button" size="sm" variant="outline" onClick={onExport}>
+                <FileDown className="size-3.5" />
+                Export PDF
+              </Button>
+            )}
+            <Button type="button" size="sm" variant="outline" onClick={onEnterEdit}>
+              <PenLine className="size-3.5" />
+              Edit Attendance
+            </Button>
+          </>
         ) : (
           <>
             <Button

@@ -82,30 +82,6 @@ export default async function EditEventAnnouncementPage({
             )}
           </div>
         </div>
-
-        <footer className="mt-10 border-t border-outline-variant/10 bg-surface-container-lowest">
-          <div className="mx-auto flex w-full max-w-[1440px] flex-col items-center justify-between gap-4 px-4 py-6 sm:px-6 md:flex-row lg:px-12">
-            <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 md:mb-0">
-              <span className="text-[14px] font-[600] leading-[16px] tracking-[0.05em] text-on-surface">
-                CodePoint Academy
-              </span>
-              <span className="text-[12px] font-[500] leading-[16px] text-secondary">
-                © 2024 ScholarlyAdmin School Management System
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-4 sm:gap-6">
-              {["Help Center", "Privacy Policy", "Terms of Service"].map((link) => (
-                <a
-                  key={link}
-                  href="#"
-                  className="text-[12px] font-[500] leading-[16px] text-on-surface-variant transition-colors hover:text-primary"
-                >
-                  {link}
-                </a>
-              ))}
-            </div>
-          </div>
-        </footer>
       </main>
     </div>
   );

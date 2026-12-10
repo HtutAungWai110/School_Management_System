@@ -1,8 +1,14 @@
 import { createClient } from "@/lib/supabase/server.client";
+import { createAdminClient } from "@/lib/supabase/admin.client";
 import { NotificationsService } from "@/services/notifications/services";
 import { first } from "@/lib/supabase.util";
 import { AttendanceService } from "@/services/attendances/services";
 import { HttpError } from "@/lib/errors/http.error";
+import { buildPaymentSchedule } from "@/lib/payment.util";
+import { formatMmk } from "@/lib/fee.util";
+import { buildPaymentInvoiceMessage, paymentNotificationLink } from "@/lib/notification.util";
+import { enqueueEmail } from "@/lib/queue/email.queue";
+import type { PaymentPlanType } from "@/types/payment.type";
 
 const PAGE_SIZE = 20;
 
@@ -38,6 +44,12 @@ const TIMETABLE_SELECT = `
 
 function normalizeTitle(value: string) {
   return value.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/** "Level 4 Diploma in Computing" -> 4; anything unparseable -> null. */
+function levelNumber(description: string | null | undefined): number | null {
+  const match = description?.match(/\bLEVEL\s*(\d+)/i);
+  return match ? Number(match[1]) : null;
 }
 
 export class StudentsService {
@@ -210,7 +222,44 @@ export class StudentsService {
     return { enrollments }
   }
 
-  static async createEnrollment(body: Array<{ module_id: string, level_id: string }>) {
+  /** The caller's own payment plan rows with the payments recorded against
+   *  each. RLS already scopes both tables to the signed-in student. */
+  static async getPayments() {
+    const supabase = await createClient()
+
+    const { data: userData, error: userError } = await supabase.auth.getUser()
+    if (userError) throw new Error(userError.message)
+    if (!userData.user) throw new HttpError(401, "Authentication required.")
+
+    const { data, error } = await supabase
+      .from("payments")
+      .select(`
+        id,
+        payment_plan,
+        amount,
+        status,
+        pay_date,
+        created_at,
+        invoice_sent,
+        invoice_sent_date,
+        payment_histories(
+          id,
+          amount,
+          payment_method,
+          transaction_screenshot,
+          additional_note,
+          created_at
+        )
+      `)
+      .eq("student_id", userData.user.id)
+      .order("pay_date", { ascending: true })
+
+    if (error) throw new Error(error.message)
+
+    return { payments: data ?? [] }
+  }
+
+  static async createEnrollment(plan: PaymentPlanType, body: Array<{ module_id: string, level_id: string }>) {
     const supabase = await createClient()
 
     const { data: userData, error: userError } = await supabase.auth.getUser()
@@ -236,19 +285,45 @@ export class StudentsService {
       throw new Error("You have pending enrollments for admin approval. You cannot enrolled anymore courses for now")
     }
 
-    const { data: ongoingBatches, error: ongoingBatchError } = await supabase
-      .from("batch_assignments")
-      .select("id, batches!inner(status)")
+    /* A student may only start a new course once everything they are already
+       enrolled in has a score. An unscored module means the previous level is
+       still in progress, regardless of any batch's status. */
+    const { data: enrolledModules, error: enrolledModulesError } = await supabase
+      .from("student_enrollments")
+      .select("module_id")
       .eq("student_id", user.id)
-      .eq("batches.status", "ongoing")
-      .limit(1)
 
-    if (ongoingBatchError) {
-      throw new Error(ongoingBatchError.message)
+    if (enrolledModulesError) {
+      throw new Error(enrolledModulesError.message)
     }
 
-    if (ongoingBatches && ongoingBatches.length > 0) {
-      throw new Error("The batch you are currently assigned to still ongoing. You cannot enrolled anymore courses for now")
+    const enrolledModuleIds = [
+      ...new Set(
+        (enrolledModules ?? [])
+          .map((row) => row.module_id)
+          .filter((id): id is string => Boolean(id))
+      ),
+    ]
+
+    if (enrolledModuleIds.length > 0) {
+      const { data: scored, error: scoredError } = await supabase
+        .from("score_board")
+        .select("module_id")
+        .eq("student_id", user.id)
+        .in("module_id", enrolledModuleIds)
+
+      if (scoredError) {
+        throw new Error(scoredError.message)
+      }
+
+      const scoredModuleIds = new Set((scored ?? []).map((row) => row.module_id))
+      const unscored = enrolledModuleIds.filter((id) => !scoredModuleIds.has(id))
+
+      if (unscored.length > 0) {
+        throw new Error(
+          "Your enrolled modules have not all been scored yet. You cannot enroll in a new course until they are."
+        )
+      }
     }
 
     const modulesFlatIds = body.map(item => {
@@ -341,6 +416,87 @@ export class StudentsService {
       throw new Error("Invalid enrollment!")
     }
 
+    /* A payment plan is one set of `payments` rows, one per instalment. The
+       amount comes from the level's tuition fee, never from the request, and
+       the schedule is the same pure function the enroll panel previews. */
+    const levelId = body[0]?.level_id
+    const levelIds = new Set(body.map((item) => item.level_id))
+
+    if (!levelId || levelIds.size !== 1) {
+      throw new Error("Invalid enrollment!")
+    }
+
+    const { data: levelRow, error: levelError } = await supabase
+      .from("levels")
+      .select("description, tuition_fees")
+      .eq("id", levelId)
+      .maybeSingle()
+
+    if (levelError) {
+      throw new Error(levelError.message)
+    }
+
+    const requestedLevel = levelNumber(levelRow?.description)
+
+    const { data: priorEnrollments, error: priorError } = await supabase
+      .from("student_enrollments")
+      .select("levels(description)")
+      .eq("student_id", user.id)
+
+    if (priorError) {
+      throw new Error(priorError.message)
+    }
+
+    /* Levels stack, so a student who already holds a higher level cannot go
+       back down. Unparseable titles are ignored rather than blocking: a wrong
+       "no" here would lock someone out of enrolling at all. */
+    const highestPrior = (priorEnrollments ?? []).reduce<number | null>((highest, row) => {
+      const number = levelNumber(first<{ description: string }>(row.levels)?.description)
+      return number !== null && (highest === null || number > highest) ? number : highest
+    }, null)
+
+    if (requestedLevel !== null && highestPrior !== null && requestedLevel < highestPrior) {
+      throw new Error(
+        `You already have enrollments for a higher level (Level ${highestPrior}). You cannot enroll in a lower level.`
+      )
+    }
+
+    const tuition =
+      levelRow?.tuition_fees === null || levelRow?.tuition_fees === undefined
+        ? null
+        : Number(levelRow.tuition_fees)
+
+    if (tuition === null || !Number.isFinite(tuition)) {
+      throw new Error(
+        "The tuition fee for this level has not been set yet. Please contact an administrator."
+      )
+    }
+
+    const schedule = buildPaymentSchedule({ tuition, plan })
+
+    /* A student may only read payment rows (RLS has no INSERT policy for
+       them), and these rows are derived from the level's fee rather than from
+       anything the client sent, so the service writes them with the admin key
+       after the validations above. */
+    const admin = createAdminClient()
+
+    const { data: paymentRows, error: paymentError } = await admin
+      .from("payments")
+      .insert(
+        schedule.map((row) => ({
+          student_id: user.id,
+          payment_plan: plan,
+          amount: row.amount,
+          status: "unpaid",
+          pay_date: row.payDate,
+        }))
+      )
+      .select("id, amount, pay_date")
+
+    if (paymentError) {
+      throw new Error(paymentError.message)
+    }
+
     const enrollmentPromise = body.map(item => {
       return supabase.from('student_enrollments').insert({
         student_id: user.id,
@@ -351,10 +507,55 @@ export class StudentsService {
 
     const enrollmentResults = await Promise.all(enrollmentPromise)
 
+    /* Nothing enrolled: do not leave a payment plan the student never got
+       modules for. A partial success keeps the plan, since some modules did
+       move. */
+    const failed = enrollmentResults.filter((result) => result.error)
+
+    if (failed.length === enrollmentResults.length && paymentRows && paymentRows.length > 0) {
+      await admin
+        .from("payments")
+        .delete()
+        .in("id", paymentRows.map((row) => row.id))
+    }
+
+    /* The first instalment of the new plan is billed right away: an email with
+       the invoice and an inbox notification linking to that row. Matching on
+       the due date rather than array order, which the insert does not promise. */
+    const invoicePayment =
+      paymentRows?.find((row) => row.pay_date === schedule[0].payDate) ?? paymentRows?.[0]
+
+    if (failed.length < enrollmentResults.length && invoicePayment) {
+      const dueLabel = new Date(`${invoicePayment.pay_date}T00:00:00`).toLocaleDateString(
+        "en-US",
+        { day: "numeric", month: "short", year: "numeric" }
+      )
+
+      await Promise.allSettled([
+        enqueueEmail({
+          kind: "payment-invoice",
+          paymentId: invoicePayment.id,
+          studentId: user.id,
+          levelDescription: levelRow?.description ?? "",
+        }),
+        NotificationsService.create({
+          data: {
+            message: buildPaymentInvoiceMessage(
+              formatMmk(Number(invoicePayment.amount)),
+              dueLabel
+            ),
+            link: paymentNotificationLink(invoicePayment.id),
+          },
+          senderIds: [],
+          recipientId: user.id,
+          type: "payment_invoice",
+        }),
+      ])
+    }
+
     /* Every row is created as `unassigned`, so nothing moves until an admin
        approves it. This is the prompt, and it lands them on the enrollments
        queue filtered to this student. */
-    const failed = enrollmentResults.filter((result) => result.error)
     if (failed.length === 0) {
       await this.notifyAdminsOfEnrollment(user.id, moduleLevelsData as unknown as ModuleLevelRow[])
     }

@@ -448,3 +448,13 @@ export function buildScorePostedMessage(
 export function scoreNotificationLink(moduleId: string): string {
   return `/student/dashboard/enrollments?moduleId=${encodeURIComponent(moduleId)}`;
 }
+
+/** "Your payment invoice is ready: MMK 91,666.67 due 31 December 2026" */
+export function buildPaymentInvoiceMessage(amountLabel: string, dueLabel: string): string {
+  return `Your payment invoice is ready: ${amountLabel} due ${dueLabel}`;
+}
+
+/** The payments page highlights and scrolls to the matching instalment. */
+export function paymentNotificationLink(paymentId: string): string {
+  return `/student/dashboard/payments?payment_id=${encodeURIComponent(paymentId)}`;
+}

@@ -15,8 +15,7 @@ function formatScore(score: number) {
  * Read-only score board for one batch.
  *
  * The board is collapsed by default and the scores are not fetched until it is
- * opened (or the admin starts typing a student's name), so the batch page does
- * not pay for the score query on every visit.
+ * opened, so the batch page does not pay for the score query on every visit.
  *
  * Every module a student is enrolled in at the batch's levels is listed, in the
  * order the service returned it (by module code). A module without a published
@@ -81,11 +80,6 @@ export default function BatchScoreBoard({ batchId }: { batchId: string }) {
 
   function handleQuery(value: string) {
     setQuery(value)
-
-    /* Typing is the other way in: it opens the board and starts the fetch even
-       if the admin never clicked the header. */
-    if (!open) setOpen(true)
-    void load()
   }
 
   const term = query.trim().toLowerCase()
@@ -99,16 +93,16 @@ export default function BatchScoreBoard({ batchId }: { batchId: string }) {
 
   return (
     <div className="overflow-hidden rounded-xl border border-outline-variant/20 bg-surface-container-lowest/70 shadow-[0_4px_6px_-1px_rgba(15,23,42,0.05)]">
-      <div className="flex flex-col gap-3 border-b border-outline-variant/10 p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+      <div className="border-b border-outline-variant/10 p-5">
         <button
           type="button"
           onClick={toggle}
           aria-expanded={open}
           aria-controls="batch-score-board"
-          className="flex min-w-0 cursor-pointer items-center gap-2 text-left"
+          className="flex w-full min-w-0 cursor-pointer items-center gap-2 text-left"
         >
           <GraduationCap className="size-4 shrink-0 text-on-surface-variant" />
-          <span className="min-w-0">
+          <span className="min-w-0 flex-1">
             <span className="block text-[16px] font-[600] leading-[24px] text-on-surface">
               Score board
             </span>
@@ -123,22 +117,24 @@ export default function BatchScoreBoard({ batchId }: { batchId: string }) {
             )}
           />
         </button>
-
-        <div className="relative shrink-0 sm:w-64">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-on-surface-variant/70" />
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => handleQuery(event.target.value)}
-            aria-label="Search students by name or email"
-            placeholder="Search student…"
-            className="h-9 w-full rounded-lg border border-outline-variant/40 bg-surface-container-lowest pl-8 pr-3 text-[13px] leading-[18px] text-on-surface outline-none transition-colors placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-3 focus:ring-primary/15"
-          />
-        </div>
       </div>
 
       {open && (
         <div id="batch-score-board">
+          <div className="border-b border-outline-variant/10 px-5 py-4">
+            <div className="relative w-full sm:max-w-xs">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-on-surface-variant/70" />
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => handleQuery(event.target.value)}
+                aria-label="Search students by name or email"
+                placeholder="Search student…"
+                className="h-9 w-full rounded-lg border border-outline-variant/40 bg-surface-container-lowest pl-8 pr-3 text-[13px] leading-[18px] text-on-surface outline-none transition-colors placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-3 focus:ring-primary/15"
+              />
+            </div>
+          </div>
+
           {loading ? (
             <p className="flex items-center justify-center gap-2 px-6 py-16 text-[13px] leading-5 text-on-surface-variant">
               <Loader2 className="size-4 animate-spin" />

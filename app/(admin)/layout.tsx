@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server.client";
 import ProfileStoreSync from "@/components/profile/profile-store-sync.component";
 import { RouteProgress } from "@/components/navigation/route-progress.component";
+import { UniversalFooter } from "@/components/navigation/universal-footer.component";
 
 export default async function ProtectedLayout({
   children,
@@ -20,6 +21,7 @@ export default async function ProtectedLayout({
       <RouteProgress />
       <ProfileStoreSync profile={profile} />
       {children}
+      <UniversalFooter />
     </main>
   )
 }

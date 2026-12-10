@@ -10,6 +10,9 @@ export class LevelsService {
         id,
         description,
         created_at,
+        tuition_fees,
+        exam_fees,
+        duration,
         modules_level(
           required,
           modules(

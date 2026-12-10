@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { Layers, MoreVertical, Pencil, Trash2 } from "lucide-react"
 
 import type { Level } from "@/types/module.type"
+import { formatDurationMonths, formatGbp, formatMmk } from "@/lib/fee.util"
 import { cn } from "@/lib/utils.util"
 import { LevelsRenamePanel } from "./levels-rename-panel.component"
 import { LevelsDeletePanel } from "./levels-delete-panel.component"
@@ -57,6 +58,15 @@ export function LevelsRow({ level }: { level: Level }) {
               ))
             )}
           </div>
+        </td>
+        <td className="px-6 py-4 text-[14px] leading-[20px] text-on-surface-variant tabular-nums">
+          {formatMmk(level.tuition_fees)}
+        </td>
+        <td className="px-6 py-4 text-[14px] leading-[20px] text-on-surface-variant tabular-nums">
+          {formatGbp(level.exam_fees)}
+        </td>
+        <td className="px-6 py-4 text-[14px] leading-[20px] text-on-surface-variant tabular-nums">
+          {formatDurationMonths(level.duration)}
         </td>
         <td className="px-6 py-4 text-[14px] leading-[20px] text-on-surface-variant">
           {formatDate(level.created_at)}

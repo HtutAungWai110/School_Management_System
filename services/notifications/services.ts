@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server.client";
+import { enqueueNotification } from "@/lib/queue/notification.queue";
 import {
   announcementNotificationLink,
   assignmentNotificationLink,
@@ -20,7 +21,7 @@ import {
   type TimetableAction,
   type TimetableSessionRef,
 } from "@/lib/notification.util";
-import type { CreateNotificationPayload, NotificationRow } from "@/types/notification.type";
+import type { CreateNotificationPayload } from "@/types/notification.type";
 import type { CreditStatus } from "@/types/score-board.type";
 
 const TIMETABLE_TYPE: Record<TimetableAction, CreateNotificationPayload["type"]> = {
@@ -36,29 +37,17 @@ type Recipient = {
 
 export class NotificationsService {
   /**
-   * Writes one notification for a single recipient via the
-   * `create_notification` RPC.
+   * Queues one notification for a single recipient.
    *
-   * That RPC is the only write path: `notifications` has RLS enabled with no
-   * INSERT policy, so a direct insert from the app matches nothing. Callers
-   * loop over recipients; this stays a single-recipient call on purpose so one
-   * failing inbox cannot roll back the others.
+   * The actual write is the `create_notification` RPC, performed by the
+   * BullMQ worker (`workers/notification.worker.ts`) rather than here: every
+   * endpoint that fans notifications out only enqueues, so a slow or failed
+   * inbox write cannot delay the work that produced it. Callers loop over
+   * recipients; this stays a single-recipient call on purpose so one failing
+   * inbox cannot roll back the others.
    */
   static async create({ data, senderIds, recipientId, type }: CreateNotificationPayload) {
-    const supabase = await createClient();
-
-    const { data: inserted, error } = await supabase.rpc("create_notification", {
-      p_recipient_id: recipientId,
-      p_type: type,
-      p_data: data,
-      p_sender_ids: senderIds.length > 0 ? senderIds : [],
-    });
-
-    if (error) {
-      throw new Error(error.message);
-    }
-
-    return (inserted as NotificationRow[] | null) ?? [];
+    await enqueueNotification({ data, senderIds, recipientId, type });
   }
 
   /**

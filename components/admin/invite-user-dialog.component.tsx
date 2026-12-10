@@ -168,7 +168,6 @@ export function InviteUserDialog({
                     id="invite-full-name"
                     value={fullName}
                     onChange={(event) => setFullName(event.target.value)}
-                    placeholder="e.g. Aung Wai Htut"
                     autoFocus
                     required
                     minLength={1}

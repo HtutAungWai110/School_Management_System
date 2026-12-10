@@ -289,7 +289,10 @@ export function BatchAttendancePanel({ batchId, timetableId }: { batchId?: strin
                       No students match “{studentQuery.trim()}”.
                     </p>
                   ) : (
-                    <StudentAttendanceRateChart students={filteredRates} />
+                    <StudentAttendanceRateChart
+                      students={filteredRates}
+                      subtitle={monthLabel}
+                    />
                   )}
                 </ReportBody>
               </div>
@@ -399,6 +402,7 @@ export function BatchAttendancePanel({ batchId, timetableId }: { batchId?: strin
                             key={day.date}
                             timetableId={session.id}
                             day={day}
+                            session={session}
                             onSaved={refresh}
                           />
                         ))
