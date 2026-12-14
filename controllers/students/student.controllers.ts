@@ -125,6 +125,24 @@ export class StudentController {
     }
   }
 
+  /** Admin: all payments with filtering and pagination. */
+  static async getAllPayments(request: NextRequest) {
+    const params = request.nextUrl.searchParams
+
+    const page = Math.max(parseInt(params.get("page") ?? "1", 10) || 1, 1)
+    const limit = Math.min(Math.max(parseInt(params.get("limit") ?? "20", 10) || 20, 1), 100)
+    const search = params.get("search") ?? ""
+    const status = params.get("status") ?? ""
+    const month = params.get("month") ?? ""
+
+    try {
+      const data = await StudentsService.getAllPayments({ page, limit, search, status, month })
+      return NextResponse.json(data)
+    } catch (error) {
+      return handleError(error)
+    }
+  }
+
   static async getTimetables(request: NextRequest) {
     const { ids, error } = readIdParams(request);
     if (error) return error;

@@ -222,6 +222,83 @@ export class StudentsService {
     return { enrollments }
   }
 
+  /** Admin: all payments across students with filtering and pagination. */
+  static async getAllPayments({
+    page = 1,
+    limit = 20,
+    search = "",
+    status = "",
+    month = "",
+  }: {
+    page?: number
+    limit?: number
+    search?: string
+    status?: string
+    month?: string
+  }) {
+    const supabase = await createAdminClient()
+
+    const from = (page - 1) * limit
+    const to = from + limit - 1
+
+    let query = supabase
+      .from("payments")
+      .select(
+        `
+        id,
+        student_id,
+        payment_plan,
+        amount,
+        status,
+        pay_date,
+        created_at,
+        invoice_sent,
+        invoice_sent_date,
+        profiles!student_id (
+          id,
+          full_name,
+          email
+        ),
+        payment_histories (
+          id,
+          amount,
+          payment_method,
+          created_at
+        )
+      `,
+        { count: "exact" }
+      )
+      .range(from, to)
+      .order("created_at", { ascending: false })
+
+    if (search) {
+      query = query.or(`profiles.full_name.ilike.%${search}%,profiles.email.ilike.%${search}%`)
+    }
+
+    if (status === "paid" || status === "unpaid") {
+      query = query.eq("status", status)
+    }
+
+    if (month) {
+      // month format: "YYYY-MM"
+      const [year, monthNum] = month.split("-").map(Number)
+      const startDate = new Date(year, monthNum - 1, 1).toISOString()
+      const endDate = new Date(year, monthNum, 1).toISOString()
+      query = query.gte("created_at", startDate).lt("created_at", endDate)
+    }
+
+    const { data, error, count } = await query
+
+    if (error) throw new Error(error.message)
+
+    return {
+      payments: data ?? [],
+      totalCount: count ?? 0,
+      totalPages: Math.ceil((count ?? 0) / limit),
+      page,
+    }
+  }
+
   /** The caller's own payment plan rows with the payments recorded against
    *  each. RLS already scopes both tables to the signed-in student. */
   static async getPayments() {
