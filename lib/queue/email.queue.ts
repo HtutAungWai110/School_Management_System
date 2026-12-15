@@ -13,6 +13,9 @@ export type EmailJobData = {
   studentId: string;
   /** Level title, so the invoice does not re-derive it from the enrolment. */
   levelDescription: string;
+  /** Admin reminder: send again even though the invoice is already marked
+   *  sent. The sent date is refreshed either way. */
+  reminder?: boolean;
 };
 
 type QueueGlobal = typeof globalThis & {

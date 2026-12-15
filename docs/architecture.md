@@ -18,8 +18,9 @@
 | `app/(teacher)` | `/teacher/**` | teacher |
 | `app/(student)` | `/student/**` | student |
 
-Public pages live outside the groups: `/login`, `/set-password`,
-`/auth/link-expired`, and `/auth/callback`.
+Public pages live outside the groups: `/` (landing page for signed-out
+visitors), `/login`, `/set-password`, `/auth/link-expired`, and
+`/auth/callback`.
 
 `proxy.ts` (exported as `proxy`, not `middleware`) refreshes the Supabase
 session, redirects unauthenticated users away from role areas, and sends a

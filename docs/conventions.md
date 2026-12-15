@@ -11,6 +11,8 @@
 | `*.client.ts` | Client-side Supabase/auth setup |
 | `*.component.tsx` | React components |
 | `*.hook.ts` | Client hooks |
+| `*.test.ts` | Jest tests for services (`services/__tests__`) |
+| `*.integration.test.ts` | Jest integration tests against the local Supabase stack |
 
 Components are grouped by domain (`components/batches`, `components/profile`,
 `components/notifications`, …); UI primitives live in `components/ui`. The

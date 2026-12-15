@@ -52,6 +52,32 @@ function splitEven(total: number, count: number): number[] {
   return amounts;
 }
 
+/**
+ * `YYYY-MM` -> the half-open due-date window for that month, or null when the
+ * value is malformed. Shared by the admin and student payment lists so a month
+ * always means the same thing: a `pay_date` window, not a creation window.
+ */
+export function paymentMonthWindow(
+  month: string
+): { start: string; end: string } | null {
+  const [year, monthNum] = month.split("-").map(Number);
+
+  if (!Number.isInteger(year) || !Number.isInteger(monthNum) || monthNum < 1 || monthNum > 12) {
+    return null;
+  }
+
+  const start = `${year}-${String(monthNum).padStart(2, "0")}-01`;
+  const next = new Date(year, monthNum, 1);
+  const end = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-01`;
+
+  return { start, end };
+}
+
+/** The signed-URL redirect route for a stored transaction receipt. */
+export function paymentReceiptLink(path: string): string {
+  return `/api/payments/receipt?path=${encodeURIComponent(path)}`;
+}
+
 /** Splits by ratio, normalising the last row against the rounded target. */
 function splitByRatio(total: number, ratios: number[]): number[] {
   const target = round2(total * ratios.reduce((sum, ratio) => sum + ratio, 0));

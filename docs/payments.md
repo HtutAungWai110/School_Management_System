@@ -73,6 +73,56 @@ Postgres cannot send email by itself, so the "email function" lives in the
 worker rather than as a database function. The student payments page lists every
 instalment with its recorded payments and highlights the linked one.
 
+## Transaction receipts
+
+- Private bucket `payment_receipts` (5MB, PNG/JPEG/WebP). Objects live at
+  `<student_id>/<payment_id>/<file>`; storage RLS lets a student write and read
+  only their own folder, and admins read every receipt.
+- An unpaid instalment has **Send transaction**: the image uploads with the
+  browser client, then `POST /api/student/payments/[id]/transactions` receives
+  the object path, method, and note. The service checks the payment belongs to
+  the caller and the path sits under their folder, writes the
+  `payment_histories` row with the admin key (the amount comes from the payment
+  row), and notifies the admins.
+- Receipt thumbnails in both payment histories load through
+  `/api/payments/receipt?path=…`, which redirects to a 60-second signed URL
+  created under the caller's own RLS.
+
+## Admin actions
+
+Each row on `/admin/dashboard/payments` expands to its payment history and
+actions:
+
+- **Mark paid** / **Mark unpaid** — rendered from the current status.
+- **Send reminder** — re-enqueues the invoice email with `reminder: true`, so
+  the worker sends it even when `invoice_sent` is already true (the sent date is
+  refreshed).
+
+## Admin tracking
+
+`/admin/dashboard/payments` (`GET /api/admin/payments`) lists every instalment
+with All / Paid / Unpaid tags, a due-date month combobox, student search, and
+pagination. The filters live in the URL so the view is bookmarkable. The tags
+are a client component (`components/search/status-tabs.component.tsx`) because
+the page itself is a server component, and server components cannot carry event
+handlers.
+
+Both due-month comboboxes default to **this month** when the URL has no
+`month` parameter. Choosing **All months** writes `month=all`, which is what
+distinguishes "no filter" from the default; `resolveMonthFilter`
+(`lib/month-options.util.ts`) is shared by both pages.
+
+`/admin/dashboard/payments` also accepts `payment_id`, which narrows the list to
+one instalment and auto-expands its row. A transaction-submitted notification
+links there with `payment_id=<id>&month=all`, so the default month cannot hide
+the payment it is about.
+
+The student's own page (`/student/dashboard/payments`, `GET
+/api/student/payments`) has the same All / Paid / Unpaid tags and due-month
+filter over their rows. Its outstanding-balance card always sums every unpaid
+instalment, so filtering never changes the balance. A `payment_id` query
+parameter scrolls to and highlights one instalment without filtering the list.
+
 ## Enrollment rules
 
 `StudentsService.createEnrollment` refuses a new enrollment when the student:

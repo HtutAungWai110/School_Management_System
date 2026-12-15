@@ -14,6 +14,7 @@ conventions must update the relevant page here (see `AGENTS.md`).
 | [attendance.md](./attendance.md) | Attendance data flow and the roster PDF export |
 | [database.md](./database.md) | Migrations, schema conventions, RLS, and local vs remote |
 | [conventions.md](./conventions.md) | File naming, API patterns, validation, and UI tokens |
+| [test.md](./test.md) | Latest lint, Jest, and build results |
 
 When a topic does not have a page yet, add one and link it in the table above
 rather than growing an unrelated page.

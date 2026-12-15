@@ -1,6 +1,7 @@
 import type { NotificationData } from "@/types/notification.type";
 import type { CreditStatus } from "@/types/score-board.type";
 import { DAY_OF_WEEK_LABELS } from "@/types/timetable.type";
+import { ALL_MONTHS } from "@/lib/month-options.util";
 
 /** Only what a profile edit can actually change. `id` is excluded. */
 const FIELDS = [
@@ -457,4 +458,20 @@ export function buildPaymentInvoiceMessage(amountLabel: string, dueLabel: string
 /** The payments page highlights and scrolls to the matching instalment. */
 export function paymentNotificationLink(paymentId: string): string {
   return `/student/dashboard/payments?payment_id=${encodeURIComponent(paymentId)}`;
+}
+
+/** "Aung Wai Htut submitted a transaction for MMK 91,666.67" */
+export function buildTransactionSubmittedMessage(
+  studentName: string,
+  amountLabel: string
+): string {
+  return `${studentName} submitted a transaction for ${amountLabel}`;
+}
+
+/** Admins review a submission by opening the payments list filtered to that
+ *  instalment, with every due month visible so the default month cannot hide
+ *  it. */
+export function paymentAdminNotificationLink(paymentId: string): string {
+  const params = new URLSearchParams({ payment_id: paymentId, month: ALL_MONTHS })
+  return `/admin/dashboard/payments?${params.toString()}`;
 }

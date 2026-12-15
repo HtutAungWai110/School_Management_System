@@ -7,13 +7,15 @@
 | `npm run dev` | Starts Next.js on `http://localhost:3000` **and** the notification worker |
 | `npm run dev:web` | Starts only Next.js |
 | `npm run lint` | ESLint |
+| `npm test` | Jest, service tests in `services/__tests__` |
+| `npm run test:integration` | Jest integration tests against the local Supabase stack |
 | `npm run build` | Production build; also the typecheck |
 | `npm run start` | Serves the production build |
 | `npm run worker:notifications` | Notification worker (BullMQ) |
 | `supabase start` / `supabase stop` | Local Supabase stack |
 | `supabase status` | Local stack URLs and keys |
 
-The usual verification order after a change is `npm run lint` then
+The usual verification order after a change is `npm run lint`, `npm test`, then
 `npm run build`. The notification worker must be running for notifications to
 be delivered; `npm run dev` starts it alongside Next.js, and
 `npm run worker:notifications` runs it alone. The app keeps working without it,

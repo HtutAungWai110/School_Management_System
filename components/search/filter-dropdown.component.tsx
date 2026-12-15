@@ -13,16 +13,19 @@ interface FilterButtonProps {
   options: FilterOption[]
   label?: string
   paramName?: string
+  /** Value assumed when the URL has no parameter, so the button can show the
+   *  page's default (e.g. "This month") as active. */
+  defaultValue?: string
 }
 
-export default function FilterButton({ options, label = "Filters", paramName = "filter" }: FilterButtonProps) {
+export default function FilterButton({ options, label = "Filters", paramName = "filter", defaultValue = "" }: FilterButtonProps) {
   const path = usePathname()
   const searchParams = useSearchParams()
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
-  const active = searchParams.get(paramName) ?? ""
+  const active = searchParams.get(paramName) ?? defaultValue
   const activeLabel = options.find((option) => option.value === active)?.label ?? null
 
   useEffect(() => {

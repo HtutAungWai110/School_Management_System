@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { StudentsService } from "@/services/students/services";
 import { AuthService } from "@/services/auth/services";
 import { handleError } from "@/lib/errors/error.handler";
-import { readIdParam, readIdParams, readMonthParam, readUuidParam } from "@/lib/api.util";
-import type { PaymentPlanType } from "@/types/payment.type";
+import { readIdParam, readIdParams, readMonthParam, readPathUuid, readUuidParam } from "@/lib/api.util";
+import type { PaymentMethod, PaymentPlanType } from "@/types/payment.type";
 
 export class StudentController {
   static async list(request: NextRequest) {
@@ -76,12 +76,70 @@ export class StudentController {
     }
   }
 
-  static async getPayments() {
+  static async getPayments(request: NextRequest) {
+    const params = request.nextUrl.searchParams
+    const status = params.get("status") ?? ""
+    const month = params.get("month") ?? ""
+
     try {
-      const data = await StudentsService.getPayments()
+      const data = await StudentsService.getPayments({ status, month })
       return NextResponse.json(data)
     } catch (error) {
-      return handleError(error);
+      return handleError(error)
+    }
+  }
+
+  static async sendTransaction(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+    const { id } = await params
+    const { id: paymentId, error } = readPathUuid(id, "payment id")
+    if (error) return error
+
+    const body = await request.json().catch(() => ({}))
+
+    try {
+      const data = await StudentsService.sendTransaction({
+        paymentId: paymentId!,
+        path: typeof body?.path === "string" ? body.path : "",
+        method: (body?.method ?? "") as PaymentMethod,
+        note: typeof body?.note === "string" ? body.note : null,
+      })
+
+      return NextResponse.json(data, { status: 201 })
+    } catch (error) {
+      return handleError(error)
+    }
+  }
+
+  static async setPaymentStatus(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+    const { id } = await params
+    const { id: paymentId, error } = readPathUuid(id, "payment id")
+    if (error) return error
+
+    const body = await request.json().catch(() => ({}))
+    const status = body?.status
+
+    if (status !== "paid" && status !== "unpaid") {
+      return NextResponse.json({ error: "The status must be paid or unpaid" }, { status: 400 })
+    }
+
+    try {
+      const data = await StudentsService.setPaymentStatus(paymentId!, status)
+      return NextResponse.json(data)
+    } catch (error) {
+      return handleError(error)
+    }
+  }
+
+  static async sendPaymentReminder(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+    const { id } = await params
+    const { id: paymentId, error } = readPathUuid(id, "payment id")
+    if (error) return error
+
+    try {
+      const data = await StudentsService.sendPaymentReminder(paymentId!)
+      return NextResponse.json(data)
+    } catch (error) {
+      return handleError(error)
     }
   }
 
@@ -134,9 +192,10 @@ export class StudentController {
     const search = params.get("search") ?? ""
     const status = params.get("status") ?? ""
     const month = params.get("month") ?? ""
+    const paymentId = params.get("payment_id") ?? ""
 
     try {
-      const data = await StudentsService.getAllPayments({ page, limit, search, status, month })
+      const data = await StudentsService.getAllPayments({ page, limit, search, status, month, paymentId })
       return NextResponse.json(data)
     } catch (error) {
       return handleError(error)

@@ -70,8 +70,9 @@ async function main() {
     if (error) throw new Error(error.message);
     if (!payment) throw new Error(`Payment ${paymentId} not found.`);
 
-    /* A retried job must not bill twice: the flag is the idempotency marker. */
-    if (payment.invoice_sent) return;
+    /* A retried job must not bill twice: the flag is the idempotency marker.
+       An admin reminder is the one exception. */
+    if (payment.invoice_sent && !job.data.reminder) return;
     if (!payment.pay_date) throw new Error(`Payment ${paymentId} has no due date.`);
 
     const { data: profile, error: profileError } = await admin

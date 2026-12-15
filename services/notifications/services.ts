@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server.client";
 import { enqueueNotification } from "@/lib/queue/notification.queue";
+import { formatMmk } from "@/lib/fee.util";
 import {
   announcementNotificationLink,
   assignmentNotificationLink,
@@ -13,7 +14,9 @@ import {
   buildSubmissionStatusMessage,
   buildTeacherCheckInMessage,
   buildTimetableNotificationMessage,
+  buildTransactionSubmittedMessage,
   eventRegistrationNotificationLink,
+  paymentAdminNotificationLink,
   scoreNotificationLink,
   studentAssignmentNotificationLink,
   timetableNotificationLink,
@@ -399,6 +402,79 @@ export class NotificationsService {
       }
     } catch (error) {
       console.error("[notifications] event registration failed:", error);
+    }
+  }
+
+  /**
+   * Tells the admins that a student uploaded a transaction receipt.
+   *
+   * The link opens the payments list filtered to that student with every due
+   * month visible, so the admin can find the instalment the receipt belongs to.
+   *
+   * Never throws: the payment history row is already written by this point.
+   */
+  static async notifyAdminsOfTransaction({
+    studentId,
+    amount,
+    paymentId,
+  }: {
+    studentId: string;
+    amount: number;
+    paymentId: string;
+  }) {
+    try {
+      const supabase = await createClient();
+
+      const { data: student, error: studentError } = await supabase
+        .from("profiles")
+        .select("full_name, email")
+        .eq("id", studentId)
+        .maybeSingle();
+
+      if (studentError) {
+        console.error("[notifications] student lookup failed:", studentError.message);
+        return;
+      }
+
+      const { data: adminIds, error } = await supabase.rpc("get_admin_ids");
+
+      if (error) {
+        console.error("[notifications] get_admin_ids failed:", error.message);
+        return;
+      }
+
+      const recipients = ((adminIds ?? []) as Array<{ profile_id: string }>)
+        .map((row) => row.profile_id)
+        .filter((id) => id && id !== studentId);
+
+      if (recipients.length === 0) return;
+
+      const data = {
+        message: buildTransactionSubmittedMessage(
+          student?.full_name ?? "A student",
+          formatMmk(amount)
+        ),
+        link: paymentAdminNotificationLink(paymentId),
+      };
+
+      const results = await Promise.allSettled(
+        recipients.map((recipientId) =>
+          NotificationsService.create({
+            data,
+            senderIds: [studentId],
+            recipientId,
+            type: "payment_submitted",
+          })
+        )
+      );
+
+      for (const result of results) {
+        if (result.status === "rejected") {
+          console.error("[notifications] create failed:", result.reason);
+        }
+      }
+    } catch (error) {
+      console.error("[notifications] transaction notification failed:", error);
     }
   }
 

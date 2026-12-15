@@ -13,6 +13,7 @@ export type NotificationType =
   | "assignment_turned_down"
   | "announcement_posted"
   | "payment_invoice"
+  | "payment_submitted"
   | "event_registered"
   | "score_posted";
 

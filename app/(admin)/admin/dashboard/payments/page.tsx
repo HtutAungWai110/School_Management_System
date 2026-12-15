@@ -1,11 +1,14 @@
 import { serverFetch } from "@/lib/server.service"
 import { PaginationNav } from "@/components/navigation/pagination-nav.component"
 import { MetricCard } from "@/components/admin/metric-card.component"
-import { CircleHelp, CreditCard as CreditCardIcon, DollarSign as DollarSignIcon, AlertCircle as AlertCircleIcon, Download } from "lucide-react"
+import { AdminPaymentRow } from "@/components/admin/admin-payment-row.component"
+import { CircleHelp, CreditCard as CreditCardIcon, DollarSign as DollarSignIcon, AlertCircle as AlertCircleIcon } from "lucide-react"
 import { NotificationBell } from "@/components/notifications/notification-bell.component"
 import SearchBar from "@/components/search/searchbar.component"
+import { StatusTabs } from "@/components/search/status-tabs.component"
 import FilterButton from "@/components/search/filter-dropdown.component"
-import { cn } from "@/lib/utils.util"
+import { monthOptions, resolveMonthFilter } from "@/lib/month-options.util"
+import type { AdminPaymentRow as AdminPaymentRowData } from "@/types/payment.type"
 
 const STATUS_OPTIONS = [
   { label: "All", value: "" },
@@ -13,26 +16,7 @@ const STATUS_OPTIONS = [
   { label: "Unpaid", value: "unpaid" },
 ] as const
 
-const MONTH_OPTIONS = (() => {
-  const opts: { label: string; value: string }[] = [{ label: "All months", value: "" }]
-  const now = new Date()
-  for (let i = 0; i < 12; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
-    const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
-    let label = d.toLocaleDateString("en-US", { month: "long", year: "numeric" })
-    if (i === 0) label = "This month"
-    else if (i === 1) label = "Last month"
-    opts.push({ label, value })
-  }
-  return opts
-})()
-
-function formatDate(value: string | null): string {
-  if (!value) return "—"
-  const date = new Date(value.includes("T") ? value : `${value}T00:00:00`)
-  if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
-}
+const MONTH_OPTIONS = monthOptions()
 
 function formatAmount(value: number | string): string {
   const n = typeof value === "string" ? Number(value) : value
@@ -41,36 +25,26 @@ function formatAmount(value: number | string): string {
 }
 
 interface AdminPaymentsData {
-  payments: Array<{
-    id: string
-    student_id: string
-    payment_plan: string
-    amount: number | string
-    status: "paid" | "unpaid"
-    pay_date: string | null
-    created_at: string
-    invoice_sent: boolean
-    invoice_sent_date: string | null
-    profiles: { id: string; full_name: string; email: string } | null
-    payment_histories: Array<{ amount: number | string; payment_method: string; created_at: string }> | null
-  }>
+  payments: AdminPaymentRowData[]
   totalCount: number
   totalPages: number
   page: number
 }
 
-export default async function AdminPaymentsPage({ searchParams }: { searchParams: Promise<{ page?: string; search?: string; status?: string; month?: string }> }) {
-  const { page, search, status, month } = await searchParams
+export default async function AdminPaymentsPage({ searchParams }: { searchParams: Promise<{ page?: string; search?: string; status?: string; month?: string; payment_id?: string }> }) {
+  const { page, search, status, month, payment_id } = await searchParams
 
   const currentPage = Math.max(parseInt(page ?? "1", 10) || 1, 1)
   const currentStatus = status ?? ""
-  const currentMonth = month ?? ""
+  /* No month in the URL means this month, not all months. */
+  const currentMonth = resolveMonthFilter(month)
 
   const params = new URLSearchParams()
   params.set("page", String(currentPage))
   if (search) params.set("search", search)
   if (currentStatus) params.set("status", currentStatus)
   if (currentMonth) params.set("month", currentMonth)
+  if (payment_id) params.set("payment_id", payment_id)
 
   const data = await serverFetch(
     `http://localhost:3000/api/admin/payments?${params.toString()}`,
@@ -141,33 +115,12 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between gap-4">
                 <SearchBar placeholder="Search student name or email..." />
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center gap-1">
-                    {STATUS_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => {
-                          const params = new URLSearchParams({ page: "1" })
-                          if (search) params.set("search", search)
-                          if (opt.value) params.set("status", opt.value)
-                          if (month) params.set("month", month)
-                          window.location.href = `/admin/dashboard/payments?${params.toString()}`
-                        }}
-                        className={cn(
-                          "px-3 py-1.5 rounded-lg text-[12px] font-[600] leading-[16px] transition-colors",
-                          currentStatus === opt.value
-                            ? "bg-primary text-on-primary"
-                            : "bg-surface-container-high text-on-surface hover:bg-surface-container"
-                        )}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
+                  <StatusTabs options={STATUS_OPTIONS} />
                   <FilterButton
                     options={MONTH_OPTIONS}
-                    label="Month"
+                    label="Due month"
                     paramName="month"
+                    defaultValue={currentMonth}
                   />
                 </div>
               </div>
@@ -195,58 +148,13 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
                       </td>
                     </tr>
                   ) : (
-                    payments.map((payment) => {
-                      const student = payment.profiles
-                      const history = payment.payment_histories ?? []
-                      const lastPayment = history[0]
-                      return (
-                        <tr key={payment.id} className="border-b border-outline-variant/5 last:border-b-0 hover:bg-surface-container-low/50">
-                          <td className="px-6 py-4">
-                            <div>
-                              <p className="text-[14px] font-[600] leading-[20px] text-on-surface">{student?.full_name ?? "Unknown"}</p>
-                              <p className="text-[12px] leading-[16px] text-on-surface-variant truncate max-w-[200px]">{student?.email ?? "—"}</p>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4 text-[14px] leading-[20px] text-on-surface">{payment.payment_plan}</td>
-                          <td className="px-6 py-4 text-[14px] font-[600] leading-[20px] text-on-surface text-right">{formatAmount(payment.amount)}</td>
-                          <td className="px-6 py-4 text-center">
-                            <span className={cn(
-                              "inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-[600] leading-[14px] capitalize",
-                              payment.status === "paid"
-                                ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                                : "bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
-                            )}>
-                              {payment.status}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 text-center text-[13px] leading-[18px] text-on-surface-variant">{formatDate(payment.pay_date)}</td>
-                          <td className="px-6 py-4 text-center text-[13px] leading-[18px] text-on-surface-variant">{formatDate(payment.created_at)}</td>
-                          <td className="px-6 py-4 text-center">
-                            {payment.invoice_sent ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-[600] leading-[14px] text-emerald-700 dark:text-emerald-400">
-                                <Download className="size-3.5" />
-                                Sent
-                              </span>
-                            ) : (
-                              <span className="text-[12px] leading-[16px] text-on-surface-variant">—</span>
-                            )}
-                          </td>
-                          <td className="px-6 py-4 text-center">
-                            {history.length > 0 && (
-                              <button
-                                type="button"
-                                className="inline-flex items-center gap-1 text-[12px] font-[500] text-primary hover:underline"
-                              >
-                                <span>{history.length} payment{history.length > 1 ? "s" : ""}</span>
-                                <span className="text-[11px] text-on-surface-variant">
-                                  ({formatAmount(lastPayment?.amount)})
-                                </span>
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      )
-                    })
+                    payments.map((payment) => (
+                      <AdminPaymentRow
+                        key={payment.id}
+                        payment={payment}
+                        defaultExpanded={payment.id === payment_id}
+                      />
+                    ))
                   )}
                 </tbody>
               </table>

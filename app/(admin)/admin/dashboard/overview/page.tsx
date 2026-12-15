@@ -1,8 +1,7 @@
 
 import { MetricCard } from "@/components/admin/metric-card.component"
-import { ActivityItem } from "@/components/admin/activity-item.component"
 import { MonthlyAttendanceChart } from "@/components/admin/monthly-attendance-chart.component"
-import { CircleHelp, GraduationCap, User, Users, ClipboardList, AlertTriangle, Mail } from "lucide-react"
+import { CircleHelp, GraduationCap, User, Users } from "lucide-react"
 import { NotificationBell } from "@/components/notifications/notification-bell.component"
 
 import { serverFetch } from "@/lib/server.service"
@@ -55,26 +54,8 @@ export default async function AdminPage() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-8">
+            <div className="lg:col-span-12">
               <MonthlyAttendanceChart />
-            </div>
-
-            <div className="lg:col-span-4 bg-surface-container-lowest rounded-xl border border-primary/10 p-6 shadow-[0_4px_6px_-1px_rgba(15,23,42,0.05)]">
-              <div className="flex justify-between items-center mb-6">
-                <h2 className="text-[20px] font-[600] leading-[28px] text-primary">Activity</h2>
-                <button className="text-secondary text-[12px] font-[500] leading-[16px] hover:underline">View all</button>
-              </div>
-              <div className="space-y-6">
-                <ActivityItem icon={ClipboardList} bg="bg-secondary-fixed" iconColor="text-on-secondary-fixed" time="2 hours ago">
-                  New batch <span className="font-bold">CS-204</span> was created by Admin.
-                </ActivityItem>
-                <ActivityItem icon={AlertTriangle} bg="bg-tertiary-fixed" iconColor="text-on-tertiary-fixed" time="5 hours ago">
-                  Attendance report for <span className="font-bold">Grade 10</span> is missing.
-                </ActivityItem>
-                <ActivityItem icon={Mail} bg="bg-surface-container-high" iconColor="text-on-surface-variant" time="Yesterday">
-                  Teacher <span className="font-bold">Sarah Jenkins</span> submitted leave request.
-                </ActivityItem>
-              </div>
             </div>
           </div>
         </div>

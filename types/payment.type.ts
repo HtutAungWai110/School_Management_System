@@ -42,3 +42,12 @@ export type StudentPaymentRow = Payment & {
   invoice_sent_date: string | null;
   payment_histories: PaymentHistoryEntry[] | null;
 };
+
+/** One row of the admin payment tracking table, with the owning student and
+ *  the receipts recorded against it. */
+export type AdminPaymentRow = Payment & {
+  invoice_sent: boolean;
+  invoice_sent_date: string | null;
+  profiles: { id: string; full_name: string; email: string } | null;
+  payment_histories: PaymentHistoryEntry[] | null;
+};

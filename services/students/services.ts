@@ -4,11 +4,11 @@ import { NotificationsService } from "@/services/notifications/services";
 import { first } from "@/lib/supabase.util";
 import { AttendanceService } from "@/services/attendances/services";
 import { HttpError } from "@/lib/errors/http.error";
-import { buildPaymentSchedule } from "@/lib/payment.util";
+import { buildPaymentSchedule, paymentMonthWindow } from "@/lib/payment.util";
 import { formatMmk } from "@/lib/fee.util";
 import { buildPaymentInvoiceMessage, paymentNotificationLink } from "@/lib/notification.util";
 import { enqueueEmail } from "@/lib/queue/email.queue";
-import type { PaymentPlanType } from "@/types/payment.type";
+import type { PaymentMethod, PaymentPlanType, PaymentStatus } from "@/types/payment.type";
 
 const PAGE_SIZE = 20;
 
@@ -229,14 +229,36 @@ export class StudentsService {
     search = "",
     status = "",
     month = "",
+    paymentId = "",
   }: {
     page?: number
     limit?: number
     search?: string
     status?: string
     month?: string
+    paymentId?: string
   }) {
-    const supabase = await createAdminClient()
+    /* The query below runs with the service key, so the caller is checked
+       here first: RLS would not stop an unauthenticated list of everyone's
+       payments. */
+    const userClient = await createClient()
+
+    const { data: userData, error: userError } = await userClient.auth.getUser()
+    if (userError) throw new Error(userError.message)
+    if (!userData.user) throw new HttpError(401, "Authentication required.")
+
+    const { data: caller, error: callerError } = await userClient
+      .from("profiles")
+      .select("role")
+      .eq("id", userData.user.id)
+      .maybeSingle()
+
+    if (callerError) throw new Error(callerError.message)
+    if (caller?.role !== "admin") {
+      throw new HttpError(403, "Only an admin can view payments.")
+    }
+
+    const supabase = createAdminClient()
 
     const from = (page - 1) * limit
     const to = from + limit - 1
@@ -263,6 +285,8 @@ export class StudentsService {
           id,
           amount,
           payment_method,
+          transaction_screenshot,
+          additional_note,
           created_at
         )
       `,
@@ -275,16 +299,21 @@ export class StudentsService {
       query = query.or(`profiles.full_name.ilike.%${search}%,profiles.email.ilike.%${search}%`)
     }
 
+    /* A notification points at one instalment by id; the month filter would
+       otherwise hide it, so callers pair this with month=all. */
+    if (paymentId) {
+      query = query.eq("id", paymentId)
+    }
+
     if (status === "paid" || status === "unpaid") {
       query = query.eq("status", status)
     }
 
     if (month) {
-      // month format: "YYYY-MM"
-      const [year, monthNum] = month.split("-").map(Number)
-      const startDate = new Date(year, monthNum - 1, 1).toISOString()
-      const endDate = new Date(year, monthNum, 1).toISOString()
-      query = query.gte("created_at", startDate).lt("created_at", endDate)
+      const window = paymentMonthWindow(month)
+      if (window) {
+        query = query.gte("pay_date", window.start).lt("pay_date", window.end)
+      }
     }
 
     const { data, error, count } = await query
@@ -300,15 +329,19 @@ export class StudentsService {
   }
 
   /** The caller's own payment plan rows with the payments recorded against
-   *  each. RLS already scopes both tables to the signed-in student. */
-  static async getPayments() {
+   *  each, optionally narrowed by status or due month. RLS already scopes both
+   *  tables to the signed-in student.
+   *
+   *  `outstanding` is computed over every unpaid row, not the filtered list, so
+   *  the balance card does not change when a filter does. */
+  static async getPayments({ status = "", month = "" }: { status?: string; month?: string } = {}) {
     const supabase = await createClient()
 
     const { data: userData, error: userError } = await supabase.auth.getUser()
     if (userError) throw new Error(userError.message)
     if (!userData.user) throw new HttpError(401, "Authentication required.")
 
-    const { data, error } = await supabase
+    let query = supabase
       .from("payments")
       .select(`
         id,
@@ -329,11 +362,203 @@ export class StudentsService {
         )
       `)
       .eq("student_id", userData.user.id)
-      .order("pay_date", { ascending: true })
+
+    if (status === "paid" || status === "unpaid") {
+      query = query.eq("status", status)
+    }
+
+    if (month) {
+      const window = paymentMonthWindow(month)
+      if (window) {
+        query = query.gte("pay_date", window.start).lt("pay_date", window.end)
+      }
+    }
+
+    query = query.order("pay_date", { ascending: true })
+
+    const [{ data, error }, { data: unpaidRows, error: unpaidError }] = await Promise.all([
+      query,
+      supabase
+        .from("payments")
+        .select("amount")
+        .eq("student_id", userData.user.id)
+        .eq("status", "unpaid"),
+    ])
+
+    if (error) throw new Error(error.message)
+    if (unpaidError) throw new Error(unpaidError.message)
+
+    const outstanding = (unpaidRows ?? []).reduce(
+      (sum, row) => sum + Number(row.amount ?? 0),
+      0
+    )
+
+    return { payments: data ?? [], outstanding }
+  }
+
+  /** Records a student's uploaded transaction receipt for one instalment and
+   *  tells the admins. The amount comes from the payment row, never from the
+   *  request, and the path must sit under the caller's own storage folder. */
+  static async sendTransaction({
+    paymentId,
+    path,
+    method,
+    note,
+  }: {
+    paymentId: string
+    path: string
+    method: PaymentMethod
+    note?: string | null
+  }) {
+    const supabase = await createClient()
+
+    const { data: userData, error: userError } = await supabase.auth.getUser()
+    if (userError) throw new Error(userError.message)
+    if (!userData.user) throw new HttpError(401, "Authentication required.")
+
+    const { data: payment, error: paymentError } = await supabase
+      .from("payments")
+      .select("id, student_id, amount")
+      .eq("id", paymentId)
+      .maybeSingle()
+
+    if (paymentError) throw new Error(paymentError.message)
+    if (!payment) throw new HttpError(404, "Payment not found.")
+
+    if (payment.student_id !== userData.user.id) {
+      throw new HttpError(403, "That payment does not belong to you.")
+    }
+
+    const cleanPath = typeof path === "string" ? path.trim() : ""
+
+    if (!cleanPath.startsWith(`${userData.user.id}/`)) {
+      throw new HttpError(400, "The receipt path is invalid.")
+    }
+
+    if (method !== "cash" && method !== "banking") {
+      throw new HttpError(400, "The payment method must be cash or banking.")
+    }
+
+    const cleanNote = typeof note === "string" ? note.trim().slice(0, 500) : ""
+
+    /* Students have no INSERT policy on payment_histories: a direct insert
+       would let them forge a receipt or an amount. The row is written with the
+       admin key after the ownership and path checks above. */
+    const admin = createAdminClient()
+
+    const { data: history, error: historyError } = await admin
+      .from("payment_histories")
+      .insert({
+        student_id: userData.user.id,
+        payment_id: payment.id,
+        amount: payment.amount,
+        payment_method: method,
+        transaction_screenshot: cleanPath,
+        additional_note: cleanNote || null,
+      })
+      .select("id, amount, payment_method, transaction_screenshot, additional_note, created_at")
+      .single()
+
+    if (historyError) throw new Error(historyError.message)
+
+    await NotificationsService.notifyAdminsOfTransaction({
+      studentId: userData.user.id,
+      amount: Number(payment.amount),
+      paymentId: payment.id,
+    })
+
+    return { history }
+  }
+
+  /** Admin: marks one instalment paid or unpaid. */
+  static async setPaymentStatus(paymentId: string, status: PaymentStatus) {
+    if (status !== "paid" && status !== "unpaid") {
+      throw new HttpError(400, "The status must be paid or unpaid.")
+    }
+
+    const supabase = await createClient()
+
+    const { data: userData, error: userError } = await supabase.auth.getUser()
+    if (userError) throw new Error(userError.message)
+    if (!userData.user) throw new HttpError(401, "Authentication required.")
+
+    const { data: caller, error: callerError } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", userData.user.id)
+      .maybeSingle()
+
+    if (callerError) throw new Error(callerError.message)
+    if (caller?.role !== "admin") {
+      throw new HttpError(403, "Only an admin can update a payment.")
+    }
+
+    const { data, error } = await supabase
+      .from("payments")
+      .update({ status })
+      .eq("id", paymentId)
+      .select("id, status")
+      .single()
 
     if (error) throw new Error(error.message)
 
-    return { payments: data ?? [] }
+    return data
+  }
+
+  /** Admin: re-sends the invoice for one instalment, even if it was already
+   *  marked sent. */
+  static async sendPaymentReminder(paymentId: string) {
+    const supabase = await createClient()
+
+    const { data: userData, error: userError } = await supabase.auth.getUser()
+    if (userError) throw new Error(userError.message)
+    if (!userData.user) throw new HttpError(401, "Authentication required.")
+
+    const { data: caller, error: callerError } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", userData.user.id)
+      .maybeSingle()
+
+    if (callerError) throw new Error(callerError.message)
+    if (caller?.role !== "admin") {
+      throw new HttpError(403, "Only an admin can send a payment reminder.")
+    }
+
+    const { data: payment, error: paymentError } = await supabase
+      .from("payments")
+      .select("id, student_id")
+      .eq("id", paymentId)
+      .maybeSingle()
+
+    if (paymentError) throw new Error(paymentError.message)
+    if (!payment) throw new HttpError(404, "Payment not found.")
+
+    /* payments keeps no level id, so the programme label comes from the
+       student's enrolments; the invoice still works without one. */
+    const { data: levelRows } = await supabase
+      .from("student_enrollments")
+      .select("levels(description)")
+      .eq("student_id", payment.student_id)
+
+    const levelDescription =
+      [
+        ...new Set(
+          (levelRows ?? [])
+            .map((row) => first<{ description: string }>(row.levels)?.description)
+            .filter((value): value is string => Boolean(value))
+        ),
+      ][0] ?? "Payment plan"
+
+    await enqueueEmail({
+      kind: "payment-invoice",
+      paymentId: payment.id,
+      studentId: payment.student_id,
+      levelDescription,
+      reminder: true,
+    })
+
+    return { queued: true }
   }
 
   static async createEnrollment(plan: PaymentPlanType, body: Array<{ module_id: string, level_id: string }>) {
