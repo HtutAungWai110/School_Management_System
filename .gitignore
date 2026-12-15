@@ -32,6 +32,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
 # local database dumps - contains auth.users rows with encrypted_password
 # hashes, so it must never reach the remote

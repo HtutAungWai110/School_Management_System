@@ -37,6 +37,8 @@ shared, but a dedicated container avoids clashing with other projects.
 
 ## Environment variables (`.env.local`)
 
+Start from the template: `cp .env.example .env.local`.
+
 | Variable | Used by |
 | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Every Supabase client |
