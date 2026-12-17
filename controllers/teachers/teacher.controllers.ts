@@ -153,8 +153,13 @@ static async getAssignments(request: NextRequest) {
     const { value: submissionId, error: submissionError } = readUuidParam(request, "submissionId");
     if (submissionError) return submissionError;
 
+    /* The teacher's submission notification narrows to the student who turned
+       the work in, so their row is the one the panel opens on. */
+    const { value: studentId, error: studentError } = readUuidParam(request, "student_id");
+    if (studentError) return studentError;
+
     try {
-      const data = await TeachersService.getOwnAssignments(id, submissionId);
+      const data = await TeachersService.getOwnAssignments(id, submissionId, studentId);
       return NextResponse.json(data)
     } catch (error) {
       return handleError(error);

@@ -23,6 +23,9 @@ type AssignmentsPanelProps = {
   /** Current page, supplied by the owning server page from its searchParams.
    *  Ignored by the array-shaped endpoints, which report a single page. */
   page?: number
+  /** Student to highlight inside an expanded submission table, from a
+   *  submission notification's `?student_id=`. */
+  highlightStudentId?: string
 } & (
   | { batchId: string; endpoint?: never }
   | { endpoint: string; batchId?: never }
@@ -33,6 +36,7 @@ export function AssignmentsPanel({
   endpoint,
   subtitle = "Turned-in work across all assignments for this batch.",
   page = 1,
+  highlightStudentId,
 }: AssignmentsPanelProps) {
   /* `page` is always sent. The batch and teacher endpoints ignore unknown
      query params, and sending it unconditionally keeps this panel from having
@@ -44,7 +48,18 @@ export function AssignmentsPanel({
   }, [endpoint, batchId, page])
 
   const { assignments: rows, totalCount, totalPages, loading, error } = useAssignmentsData(url)
-  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+
+  /* A deep link (?id=…) opens that assignment's submission section straight
+     away; the API has already narrowed it to the linked rows. Seeded once, so
+     the toggle still works afterwards. */
+  const deepLinkAssignmentId = useMemo(() => {
+    const query = endpoint?.split("?")[1]
+    return query ? new URLSearchParams(query).get("id") : null
+  }, [endpoint])
+
+  const [expanded, setExpanded] = useState<Set<string>>(
+    () => new Set(deepLinkAssignmentId ? [deepLinkAssignmentId] : [])
+  )
 
   /* Only the teacher's own assignments endpoint gets the review menu. The admin
      list and the batch panel share this component but keep their existing
@@ -192,6 +207,7 @@ export function AssignmentsPanel({
                       students={submissions}
                       moduleId={assignment.module_id}
                       canManage={canManageSubmissions}
+                      highlightStudentId={highlightStudentId}
                     />
                   )}
                 </div>

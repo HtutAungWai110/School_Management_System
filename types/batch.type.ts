@@ -2,6 +2,7 @@ import type { Level } from "@/types/module.type";
 import type { Profile } from "@/types/profile.type";
 import type { EnrollmentModule } from "@/types/enrollment.type";
 import type { AssignmentStatus } from "@/types/assignment.type";
+import type { CreditStatus } from "@/types/score-board.type";
 import type { TimetableStatus } from "@/types/timetable.type";
 
 export type BatchLevel = {
@@ -77,6 +78,10 @@ export type AssignmentStudent = {
   received: boolean;
   /** Review outcome chosen by the teacher. */
   status: AssignmentStatus;
+  /** Published module score for this student, joined from `score_board`. */
+  score: number | null;
+  /** Band derived from the score; null until a score exists. */
+  credit: CreditStatus | null;
   profiles: AssignmentTeacher | null;
 };
 

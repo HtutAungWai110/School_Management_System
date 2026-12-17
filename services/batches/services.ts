@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server.client";
 import { HttpError } from "@/lib/errors/http.error";
 import { NotificationsService } from "@/services/notifications/services";
+import { attachSubmissionScores } from "@/services/assignments/services";
 import type { BatchStatus, BatchAssignment, BatchListItem, BatchModule, BatchTeacherModule, Assignment } from "@/types/batch.type";
 import type { Announcement, AnnouncementAttachments, AnnouncementAuthor, AnnouncementComment } from "@/types/announcement.type";
 
@@ -743,6 +744,32 @@ export class BatchesService {
       throw new Error(error.message);
     }
 
+    /* Students in this batch who take the module hear about it. Never fails
+       the creation: the assignment is already saved. */
+    try {
+      const { data: userData } = await supabase.auth.getUser();
+      const actorId = userData.user?.id;
+
+      if (actorId) {
+        const [batchRow, moduleRow, studentIds] = await Promise.all([
+          supabase.from("batches").select("batch_name").eq("id", batchId).maybeSingle(),
+          supabase.from("modules").select("code").eq("id", moduleId).maybeSingle(),
+          this.getStudents(batchId, moduleId),
+        ]);
+
+        await NotificationsService.notifyAssignmentPosted({
+          assignmentId: data.id,
+          studentIds,
+          teacherId,
+          actorId,
+          moduleCode: moduleRow.data?.code ?? null,
+          batchName: batchRow.data?.batch_name ?? null,
+        });
+      }
+    } catch (notifyError) {
+      console.error("[assignments] student notification failed:", notifyError);
+    }
+
     return data;
   }
 
@@ -792,7 +819,7 @@ export class BatchesService {
       throw new Error(error.message);
     }
 
-    return (data ?? []) as unknown as Assignment[];
+    return attachSubmissionScores(supabase, (data ?? []) as unknown as Assignment[]);
   }
 
   static async getAnnouncements(batchId: string): Promise<Announcement[]> {

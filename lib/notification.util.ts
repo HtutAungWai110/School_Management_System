@@ -313,18 +313,21 @@ export function studentAssignmentNotificationLink(assignmentId: string): string 
   return `/student/dashboard/assignments/${encodeURIComponent(assignmentId)}`;
 }
 
-/** Both ids are carried so the reader lands on the exact submission rather than
- *  the whole list: `id` is the assignment, `submissionId` the student's row
- *  inside it. */
+/** Deep link for a submission notification. The admin list carries both ids as
+ *  query params; the teacher has a route of its own per assignment and is
+ *  narrowed to the submitting student. */
 export function assignmentNotificationLink(
   recipientRole: string,
   assignmentId: string,
-  submissionId?: string | null
+  submissionId?: string | null,
+  studentId?: string | null
 ): string {
-  const base =
-    recipientRole === "teacher"
-      ? "/teacher/dashboard/assignments"
-      : "/admin/dashboard/assignments";
+  if (recipientRole === "teacher") {
+    const base = `/teacher/dashboard/assignments/${encodeURIComponent(assignmentId)}`;
+    return studentId ? `${base}?student_id=${encodeURIComponent(studentId)}` : base;
+  }
+
+  const base = "/admin/dashboard/assignments";
 
   const query = [
     assignmentId ? `id=${encodeURIComponent(assignmentId)}` : null,
@@ -458,6 +461,20 @@ export function buildPaymentInvoiceMessage(amountLabel: string, dueLabel: string
 /** The payments page highlights and scrolls to the matching instalment. */
 export function paymentNotificationLink(paymentId: string): string {
   return `/student/dashboard/payments?payment_id=${encodeURIComponent(paymentId)}`;
+}
+
+/** "A new assignment for NCC2013 was posted in Level 5, Batch 1" */
+export function buildAssignmentPostedMessage(
+  moduleCode?: string | null,
+  batchName?: string | null
+): string {
+  const code = moduleCode?.trim();
+  const batch = batchName?.trim();
+
+  const what = code ? `A new assignment for ${code}` : "A new assignment";
+  const where = batch ? ` was posted in ${batch}` : " was posted";
+
+  return `${what}${where}`;
 }
 
 /** "Aung Wai Htut submitted a transaction for MMK 91,666.67" */

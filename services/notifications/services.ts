@@ -6,6 +6,7 @@ import {
   assignmentNotificationLink,
   buildAnnouncementPostedMessage,
   buildAssignmentSubmittedMessage,
+  buildAssignmentPostedMessage,
   buildBatchAssignedMessage,
   buildEnrollmentRequestMessage,
   buildEventRegistrationMessage,
@@ -479,6 +480,72 @@ export class NotificationsService {
   }
 
   /**
+   * Tells the students enrolled in the module and its teacher that an
+   * assignment was posted.
+   *
+   * The student link opens that assignment's detail page; the teacher link
+   * opens their assignment review list. Recipients are resolved by the caller
+   * (the batch service knows the roster), because "enrolled in this module
+   * within this batch" is an enrollment question, not a notification one.
+   *
+   * Never throws: the assignment row is already written by this point.
+   */
+  static async notifyAssignmentPosted({
+    assignmentId,
+    studentIds,
+    teacherId,
+    actorId,
+    moduleCode,
+    batchName,
+  }: {
+    assignmentId: string;
+    studentIds: string[];
+    teacherId?: string | null;
+    actorId: string;
+    moduleCode?: string | null;
+    batchName?: string | null;
+  }) {
+    const message = buildAssignmentPostedMessage(moduleCode, batchName);
+
+    const studentRecipients = [...new Set(studentIds)].filter(
+      (id) => id && id !== actorId
+    );
+    const teacherRecipient = teacherId && teacherId !== actorId ? teacherId : null;
+
+    if (studentRecipients.length === 0 && !teacherRecipient) return;
+
+    const results = await Promise.allSettled([
+      ...studentRecipients.map((recipientId) =>
+        NotificationsService.create({
+          data: { message, link: studentAssignmentNotificationLink(assignmentId) },
+          senderIds: [actorId],
+          recipientId,
+          type: "assignment_posted",
+        })
+      ),
+      ...(teacherRecipient
+        ? [
+            NotificationsService.create({
+              data: {
+                message,
+                link: `/teacher/dashboard/assignments/${encodeURIComponent(assignmentId)}`,
+              },
+              senderIds: [actorId],
+              recipientId: teacherRecipient,
+              type: "assignment_posted",
+            }),
+          ]
+        : []),
+    ]);
+
+    for (const result of results) {
+      if (result.status === "rejected") {
+        console.error("[notifications] create failed:", result.reason);
+      }
+    }
+  }
+
+  /**
    * Tells a student they have been placed in a batch, which is the moment their
    * timetable, assignments and attendance start to mean something.
    *
@@ -581,7 +648,12 @@ export class NotificationsService {
         NotificationsService.create({
           data: {
             message,
-            link: assignmentNotificationLink(recipient.role, assignmentId, submissionId),
+            link: assignmentNotificationLink(
+              recipient.role,
+              assignmentId,
+              submissionId,
+              studentId
+            ),
           },
           senderIds: [studentId],
           recipientId: recipient.id,

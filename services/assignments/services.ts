@@ -3,7 +3,9 @@ import { HttpError } from "@/lib/errors/http.error";
 import { ASSIGNMENT_BUCKET, toStorageKey } from "@/lib/assignment.util";
 import { NotificationsService } from "@/services/notifications/services";
 import { first } from "@/lib/supabase.util";
+import type { Assignment } from "@/types/batch.type";
 import type { AssignmentStatus } from "@/types/assignment.type";
+import type { CreditStatus } from "@/types/score-board.type";
 
 /** Includes student_assignments, so a panel can list who has turned work in.
  *  Shared by the admin list, the batch panel and
@@ -49,6 +51,60 @@ export const ASSIGNMENT_SUBMISSIONS_SELECT = `
   )
   `;
 
+/**
+ * Joins each submission to its published module score.
+ *
+ * `score_board` is keyed by (student, module), not by submission, so the rows
+ * are matched on the assignment's module id. Failures degrade: the submissions
+ * are still returned, just without scores.
+ */
+export async function attachSubmissionScores(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  assignments: Assignment[]
+): Promise<Assignment[]> {
+  const pairs = assignments.flatMap((assignment) =>
+    (assignment.student_assignments ?? []).map((submission) => ({
+      studentId: submission.student_id,
+      moduleId: assignment.module_id,
+    }))
+  );
+
+  if (pairs.length === 0) return assignments;
+
+  const studentIds = [...new Set(pairs.map((pair) => pair.studentId))];
+  const moduleIds = [...new Set(pairs.map((pair) => pair.moduleId))];
+
+  const { data, error } = await supabase
+    .from("score_board")
+    .select("student_id, module_id, score, credit")
+    .in("student_id", studentIds)
+    .in("module_id", moduleIds);
+
+  if (error) {
+    console.error("[assignments] score lookup failed:", error.message);
+    return assignments;
+  }
+
+  const byKey = new Map(
+    (data ?? []).map((row) => [`${row.student_id}:${row.module_id}`, row])
+  );
+
+  return assignments.map((assignment) => ({
+    ...assignment,
+    student_assignments: (assignment.student_assignments ?? []).map((submission) => {
+      const row = byKey.get(`${submission.student_id}:${assignment.module_id}`);
+      const score =
+        row?.score === null || row?.score === undefined ? null : Number(row.score);
+
+      return {
+        ...submission,
+        score: score !== null && Number.isFinite(score) ? score : null,
+        credit: (row?.credit as CreditStatus | null) ?? null,
+      };
+    }),
+  }));
+}
+
 export class AssignmentsService {
 static async list(
     page: number,
@@ -90,7 +146,10 @@ static async list(
     if (error) throw new Error(error.message);
 
     return {
-      assignments: data ?? [],
+      assignments: await attachSubmissionScores(
+        supabase,
+        (data ?? []) as unknown as Assignment[]
+      ),
       totalCount: count ?? 0,
       totalPages: Math.ceil((count ?? 0) / limit),
     };

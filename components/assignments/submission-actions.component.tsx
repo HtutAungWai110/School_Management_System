@@ -1,9 +1,11 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { usePathname } from "next/navigation"
 import { Check, CheckCircle2, GraduationCap, Loader2, MoreVertical, XCircle } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { refetchData } from "@/lib/action.action"
 import { cn } from "@/lib/utils.util"
 import type { AssignmentStatus } from "@/types/assignment.type"
 
@@ -20,14 +22,18 @@ export default function SubmissionActions({
   studentId,
   moduleId,
   status,
+  initialScore = null,
   onStatusChange,
 }: {
   submissionId: string
   studentId: string
   moduleId: string
   status: AssignmentStatus
+  /** Current published score, used to prefill the dialog. */
+  initialScore?: number | null
   onStatusChange: (submissionId: string, status: AssignmentStatus) => void
 }) {
+  const pathname = usePathname()
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuPosition, setMenuPosition] = useState<{ top: number; left: number } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -114,7 +120,7 @@ export default function SubmissionActions({
   function openScore() {
     setMenuOpen(false)
     setScoreError(null)
-    setScoreValue("")
+    setScoreValue(initialScore === null ? "" : String(initialScore))
     setScoreOpen(true)
   }
 
@@ -148,6 +154,9 @@ export default function SubmissionActions({
       setScoreOpen(false)
       setScoreValue("")
       setJustSaved(true)
+      // The score column reads the server data; refresh it so the new band
+      // appears without a manual reload.
+      await refetchData(pathname)
     } catch (saveError) {
       setScoreError(saveError instanceof Error ? saveError.message : "Could not save the score.")
     } finally {

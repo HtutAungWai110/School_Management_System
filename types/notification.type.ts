@@ -8,6 +8,7 @@ export type NotificationType =
   | "enrollment_requested"
   | "batch_assigned"
   | "assignment_submitted"
+  | "assignment_posted"
   | "assignment_received"
   | "assignment_accepted"
   | "assignment_turned_down"

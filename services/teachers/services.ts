@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server.client";
 import { BatchesService } from "../batches/services";
 import { AttendanceService, toLocalDateString } from "../attendances/services";
-import { ASSIGNMENT_SUBMISSIONS_SELECT } from "../assignments/services";
+import { ASSIGNMENT_SUBMISSIONS_SELECT, attachSubmissionScores } from "../assignments/services";
 import { HttpError } from "@/lib/errors/http.error";
 import type { Assignment } from "@/types/batch.type";
 import type { AttendanceCalendarSummaryResponse, ClassHistoryEntry, ClassHistoryResponse } from "@/types/attendance.type";
@@ -457,7 +457,7 @@ export class TeachersService {
   /** Everything this teacher has set, across every batch they teach, with the
    *  submissions attached. Scoped on teacher_id rather than batch_id, so one
    *  query covers all of their batches instead of one per batch. */
-  static async getOwnAssignments(assignmentId?: string, submissionId?: string): Promise<Assignment[]> {
+  static async getOwnAssignments(assignmentId?: string, submissionId?: string, studentId?: string): Promise<Assignment[]> {
     const supabase = await createClient();
 
     const { data: userData, error: userError } = await supabase.auth.getUser();
@@ -486,10 +486,14 @@ export class TeachersService {
       query = query.eq("student_assignments.id", submissionId);
     }
 
+    if (studentId) {
+      query = query.eq("student_assignments.student_id", studentId);
+    }
+
     const { data, error } = await query;
 
     if (error) throw new Error(error.message);
 
-    return data as unknown as Assignment[];
+    return attachSubmissionScores(supabase, data as unknown as Assignment[]);
   }
 }
